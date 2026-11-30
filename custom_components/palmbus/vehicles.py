@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import logging
 import time
 
@@ -128,7 +128,7 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
         status = _STATUS_LABELS.get(pos.current_status) if pos.HasField("current_status") else None
         stop_name = self.static_data.stop_name(pos.stop_id) if pos.stop_id else None
         reported = (
-            datetime.fromtimestamp(pos.timestamp, tz=timezone.utc) if pos.timestamp else None
+            datetime.fromtimestamp(pos.timestamp, tz=UTC) if pos.timestamp else None
         )
 
         return Vehicle(

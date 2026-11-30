@@ -1,13 +1,17 @@
 """Fixtures communes : un petit réseau GTFS fictif et des flux GTFS-RT construits à la main."""
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 import io
 from pathlib import Path
+import shutil
 import zipfile
 
 from google.transit import gtfs_realtime_pb2
 import pytest
+from pytest_homeassistant_custom_component.common import get_test_config_dir
+
+from custom_components.palmbus.const import DOMAIN
 
 # Mercredi 25 novembre 2026, 08:00 à Paris (UTC+1).
 NOW = "2026-11-25T07:00:00+00:00"
@@ -145,3 +149,12 @@ def empty_feed() -> bytes:
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Active le chargement de custom_components/ dans les tests."""
+
+
+@pytest.fixture(autouse=True)
+def clean_gtfs_cache() -> Iterator[None]:
+    """Supprime le cache GTFS disque entre les tests pour qu'ils restent indépendants."""
+    cache_dir = get_test_config_dir(DOMAIN)
+    shutil.rmtree(cache_dir, ignore_errors=True)
+    yield
+    shutil.rmtree(cache_dir, ignore_errors=True)

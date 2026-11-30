@@ -23,7 +23,7 @@ import os
 import time
 import zipfile
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -119,7 +119,7 @@ class GtfsStaticData:
         cache_path: str,
         *,
         force_refresh: bool = False,
-    ) -> "GtfsStaticData":
+    ) -> GtfsStaticData:
         """Charge le GTFS statique, en réutilisant le cache disque si récent."""
         loop = asyncio.get_running_loop()
         cache_exists = await loop.run_in_executor(None, os.path.exists, cache_path)
@@ -412,7 +412,7 @@ class GtfsStaticData:
                     active[trip.service_id] = self.is_service_active(trip.service_id, day)
                 if not active[trip.service_id]:
                     continue
-                when = (reference + timedelta(seconds=stop_time.seconds)).astimezone(timezone.utc)
+                when = (reference + timedelta(seconds=stop_time.seconds)).astimezone(UTC)
                 if start <= when <= end:
                     results.append((stop_time, when))
             day += timedelta(days=1)

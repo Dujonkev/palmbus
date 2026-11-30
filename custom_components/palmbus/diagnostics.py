@@ -1,7 +1,7 @@
 """Diagnostics Palm Bus (Paramètres → Appareils et services → Palm Bus → Télécharger les diagnostics)."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -34,7 +34,7 @@ async def async_get_config_entry_diagnostics(
             else None,
         },
         "gtfs_static": {
-            "downloaded_at": datetime.fromtimestamp(static.fetched_at, tz=timezone.utc).isoformat()
+            "downloaded_at": datetime.fromtimestamp(static.fetched_at, tz=UTC).isoformat()
             if static.fetched_at
             else None,
             "stops": len(static.stops),
