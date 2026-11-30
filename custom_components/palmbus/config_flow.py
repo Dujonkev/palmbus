@@ -48,7 +48,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> "PalmBusOptionsFlow":
+    def async_get_options_flow(config_entry: ConfigEntry) -> PalmBusOptionsFlow:
         return PalmBusOptionsFlow(config_entry)
 
     async def _async_ensure_static_data(self) -> str | None:

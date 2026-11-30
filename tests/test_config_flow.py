@@ -3,9 +3,12 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import aiohttp
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.palmbus.const import DOMAIN, STATIC_GTFS_URL
 
@@ -48,3 +51,128 @@ async def test_no_stop_found(hass: HomeAssistant, aioclient_mock) -> None:
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "zzz"})
     assert result["errors"] == {"base": "no_stops_found"}
+
+
+async def test_search_cannot_connect(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(STATIC_GTFS_URL, exc=aiohttp.ClientError())
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel"})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_search_unexpected_error(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
+    with patch(
+        "custom_components.palmbus.config_flow.async_get_static_data",
+        side_effect=RuntimeError("boom"),
+    ):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel"})
+    assert result["errors"] == {"base": "unknown"}
+
+
+async def test_stop_already_configured(hass: HomeAssistant, aioclient_mock) -> None:
+    MockConfigEntry(domain=DOMAIN, unique_id="S1", data={"stop_id": "S1"}).add_to_hass(hass)
+    aioclient_mock.get(STATIC_GTFS_URL, content=build_gtfs_zip())
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel de"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"stop_id": "S1"})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_add_all_lines_means_no_filter(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(STATIC_GTFS_URL, content=build_gtfs_zip())
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel de"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"stop_id": "S1"})
+    with patch("custom_components.palmbus.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"line_filter": ["R2", "R21"]}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"]["line_filter"] is None
+
+
+async def test_add_vehicles_map(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(STATIC_GTFS_URL, content=build_gtfs_zip())
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "vehicles"})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "vehicles"
+
+    with patch("custom_components.palmbus.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"line_filter": ["R21"]})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["mode"] == "vehicles"
+    assert result["options"] == {"line_filter": ["R21"]}
+
+    # Une seule carte des bus possible.
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "vehicles"})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_vehicles_cannot_connect(hass: HomeAssistant, aioclient_mock) -> None:
+    aioclient_mock.get(STATIC_GTFS_URL, exc=aiohttp.ClientError())
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "vehicles"})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "cannot_connect"
+
+
+_LINES = [{"route_id": "R2", "short_name": "2"}, {"route_id": "R21", "short_name": "21"}]
+
+
+async def test_options_flow_stop(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="S1",
+        data={"stop_id": "S1", "stop_name": "Hôtel de Ville", "available_lines": _LINES},
+        options={"line_filter": None, "max_departures": 5},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.palmbus.async_setup_entry", return_value=True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        assert result["type"] is FlowResultType.FORM
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"line_filter": ["R2"], "max_departures": 2}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {"line_filter": ["R2"], "max_departures": 2}
+
+
+async def test_options_flow_vehicles(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="palmbus_vehicles",
+        data={"mode": "vehicles", "available_lines": _LINES},
+        options={"line_filter": ["R2"]},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.palmbus.async_setup_entry", return_value=True):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"line_filter": ["R2", "R21"]}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {"line_filter": None}

@@ -30,6 +30,10 @@ from .const import (
 from .vehicles import PalmBusVehiclesCoordinator, Vehicle
 
 
+# Les entités lisent les données du coordinateur : pas de limite de parallélisme.
+PARALLEL_UPDATES = 0
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry,

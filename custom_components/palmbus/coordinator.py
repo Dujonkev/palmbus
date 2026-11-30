@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 from google.transit import gtfs_realtime_pb2
 from homeassistant.core import HomeAssistant
@@ -233,7 +233,7 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
         feed: gtfs_realtime_pb2.FeedMessage | None,
         stop_times: list[StopTime],
     ) -> list[Departure]:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         past_cutoff = now - DEPARTURE_PAST_TOLERANCE
         realtime = self._parse_realtime(feed) if feed is not None else {}
         departures: list[Departure] = []
@@ -398,7 +398,7 @@ def _effective_time(stu) -> datetime | None:
         epoch = stu.arrival.time
     if not epoch:
         return None
-    return datetime.fromtimestamp(epoch, tz=timezone.utc)
+    return datetime.fromtimestamp(epoch, tz=UTC)
 
 
 def _propagated_delay(

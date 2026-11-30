@@ -1,7 +1,7 @@
 """Capteurs Palm Bus : prochains passages, minutes restantes, lignes et perturbations."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import math
 from typing import Any
 
@@ -32,6 +32,10 @@ from .const import (
     MANUFACTURER,
 )
 from .coordinator import Departure, PalmBusCoordinator
+
+
+# Les entités lisent les données du coordinateur : pas de limite de parallélisme.
+PARALLEL_UPDATES = 0
 
 ATTR_MINUTES = "dans_minutes"
 # Nombre de passages listés dans les attributs d'un capteur de ligne.
@@ -107,7 +111,7 @@ def _departure_attrs(dep: Departure, *, with_line: bool = True) -> dict[str, Any
 
 
 def _minutes_until(when: datetime) -> int:
-    seconds = (when - datetime.now(timezone.utc)).total_seconds()
+    seconds = (when - datetime.now(UTC)).total_seconds()
     return max(0, math.floor(seconds / 60))
 
 

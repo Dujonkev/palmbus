@@ -2,6 +2,12 @@
 
 Intégration Home Assistant non officielle pour le réseau de transport en commun **Palm Bus** (Cannes Pays de Lérins), basée sur les flux **GTFS** et **GTFS-Realtime** publiés en open data.
 
+[![Validate](https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml/badge.svg)](https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml)
+[![HACS](https://img.shields.io/badge/HACS-custom-41BDF5.svg)](https://hacs.xyz)
+![Home Assistant 2024.4+](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-blue.svg)
+
+*English summary at the [end of this page](#-english).*
+
 ![Palm Bus](custom_components/palmbus/brand/logo.png)
 
 ## ✨ Fonctionnalités
@@ -113,11 +119,19 @@ En cas de souci, **Paramètres → Appareils et services → Palm Bus → ⋮ �
 ```bash
 pip install -r requirements_test.txt
 pytest
+ruff check .   # linter, aussi lancé par la CI
 ```
+
+Pour publier une version : mettre à jour `version` dans `manifest.json`, puis pousser un tag `vX.Y.Z`. La release GitHub (avec ses notes) est créée automatiquement.
 
 Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
 
 ## 📝 Nouveautés
+
+### 1.3.1
+- Tests du config flow et des options, cache GTFS isolé entre les tests.
+- Linter ruff et Dependabot dans la CI, releases GitHub automatiques.
+- Lien de documentation du manifest corrigé, résumé en anglais dans le README.
 
 ### 1.3.0
 - Horaires théoriques en secours du temps réel (calendrier GTFS, courses après minuit, changement d'heure, propagation des retards, courses annulées).
@@ -141,3 +155,19 @@ Ce projet est une intégration communautaire non officielle et n'est affilié ni
 ## 📄 Licence
 
 Distribué sous licence MIT — voir le fichier [LICENSE](LICENSE).
+
+## 🇬🇧 English
+
+**Palm Bus** is an unofficial Home Assistant integration for the Palm Bus public
+transport network (Cannes Pays de Lérins, France), built on the open GTFS and
+GTFS-Realtime feeds.
+
+- UI-only setup: search for a stop, pick the lines to follow, done.
+- Next-departure sensors per stop and per line, a "next bus in N minutes" sensor and
+  a disruptions sensor, using real-time data with a fallback to the timetable.
+- Optional live map of every bus on the network (`device_tracker` entities).
+- Diagnostics download and full English/French translations.
+
+Install it through HACS (custom repository `https://github.com/Dujonkev/palmbus`,
+category *Integration*), restart Home Assistant, then add **Palm Bus** from
+**Settings → Devices & services**. Requires Home Assistant 2024.4 or newer.
