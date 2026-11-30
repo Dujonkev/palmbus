@@ -128,6 +128,11 @@ Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et d
 
 ## 📝 Nouveautés
 
+### 1.3.1
+- Tests du config flow et des options, cache GTFS isolé entre les tests.
+- Linter ruff et Dependabot dans la CI, releases GitHub automatiques.
+- Lien de documentation du manifest corrigé, résumé en anglais dans le README.
+
 ### 1.3.0
 - Horaires théoriques en secours du temps réel (calendrier GTFS, courses après minuit, changement d'heure, propagation des retards, courses annulées).
 - Nouveaux capteurs : « prochain bus dans » (minutes) et prochain passage par ligne.
