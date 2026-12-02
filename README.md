@@ -134,6 +134,14 @@ barre_lignes: true    # pastilles des lignes : un clic met la ligne en avant
 - Les **bus** sont ceux de l'entrée « Bus en temps réel sur la carte » (à ajouter si ce n'est pas déjà fait) ; un clic ouvre la fiche du bus.
 - En thème sombre, le fond de carte passe automatiquement en mode nuit.
 - Le plan du réseau est aussi disponible en GeoJSON via l'API authentifiée `GET /api/palmbus/reseau`.
+- Les tracés seuls (données publiques) sont servis sans authentification sur `GET /api/palmbus/lignes.geojson` (filtre facultatif `?lignes=A,1,2`), avec la couleur de chaque ligne en propriété `stroke`. Exemple avec Google Map Card :
+
+  ```yaml
+  geojson_layers:
+    - url: /api/palmbus/lignes.geojson?lignes=2
+      stroke_color: "#3FB5E8"
+      stroke_width: 4
+  ```
 
 ## 🩺 Diagnostics
 
@@ -152,6 +160,9 @@ Pour publier une version : mettre à jour `version` dans `manifest.json`, puis p
 Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
 
 ## 📝 Nouveautés
+
+### 1.4.3
+- Nouvelle URL publique `GET /api/palmbus/lignes.geojson` (tracés seuls, filtre `?lignes=A,1`) pour afficher les lignes sur d'autres cartes, par exemple Google Map Card (`geojson_layers`).
 
 ### 1.4.2
 - Carte : ne plante plus quand une autre carte du tableau de bord remplace la bibliothèque Leaflet (`L.icon is not a function`).

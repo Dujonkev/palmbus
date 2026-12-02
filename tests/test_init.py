@@ -183,3 +183,24 @@ async def test_network_api_and_card(hass: HomeAssistant, mock_feeds, hass_client
     resp = await client.get("/palmbus_static/palmbus-carte.js")
     assert resp.status == 200
     assert "palmbus-carte" in await resp.text()
+
+
+async def test_public_lines_geojson(hass: HomeAssistant, mock_feeds, hass_client_no_auth) -> None:
+    """Les tracés seuls sont servis sans jeton, filtrables par ligne, avec leur couleur."""
+    await _setup(hass, _stop_entry())
+    client = await hass_client_no_auth()
+
+    resp = await client.get("/api/palmbus/lignes.geojson")
+    assert resp.status == 200
+    data = await resp.json()
+    assert {f["properties"]["type"] for f in data["features"]} == {"ligne"}
+    assert {f["properties"]["ligne"] for f in data["features"]} == {"2", "21"}
+
+    resp = await client.get("/api/palmbus/lignes.geojson?lignes=2")
+    data = await resp.json()
+    assert [f["properties"]["ligne"] for f in data["features"]] == ["2"]
+    assert data["features"][0]["properties"]["stroke"] == "#3FB5E8"
+
+    # Le plan complet (avec les arrêts) reste réservé aux utilisateurs connectés.
+    resp = await client.get("/api/palmbus/reseau")
+    assert resp.status == 401
