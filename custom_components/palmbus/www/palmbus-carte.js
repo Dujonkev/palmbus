@@ -24,14 +24,31 @@ const LEAFLET_VERSION = "1.9.4";
 const LEAFLET_JS = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.js`;
 const LEAFLET_CSS = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`;
 
+// Leaflet est gardé dans une variable du module : d'autres cartes ou scripts
+// de l'interface peuvent remplacer window.L par autre chose après coup.
+let Leaflet;
 let leafletPromise;
+const isLeaflet = (lib) => Boolean(lib && typeof lib.map === "function" && typeof lib.icon === "function"
+  && typeof lib.tileLayer === "function" && typeof lib.polyline === "function");
+
 function loadLeaflet() {
-  if (window.L && window.L.map) return Promise.resolve(window.L);
+  if (Leaflet) return Promise.resolve(Leaflet);
   if (!leafletPromise) {
     leafletPromise = new Promise((resolve, reject) => {
+      const previous = window.L;
       const script = document.createElement("script");
       script.src = LEAFLET_JS;
-      script.onload = () => resolve(window.L);
+      script.onload = () => {
+        const lib = window.L;
+        if (!isLeaflet(lib)) {
+          leafletPromise = undefined;
+          reject(new Error("Leaflet n'a pas pu être chargé"));
+          return;
+        }
+        // Rend window.L à son propriétaire précédent, le cas échéant.
+        Leaflet = previous !== undefined && typeof lib.noConflict === "function" ? lib.noConflict() : lib;
+        resolve(Leaflet);
+      };
       script.onerror = () => {
         leafletPromise = undefined;
         reject(new Error("Leaflet n'a pas pu être chargé"));
@@ -79,8 +96,13 @@ class PalmBusCarte extends HTMLElement {
       this._root = this.attachShadow({ mode: "open" });
       this._render();
     }
-    if (this._map) this._updateBuses();
-    if (this._darkMode !== Boolean(hass.themes?.darkMode) && this._map) this._setTiles();
+    // Une erreur de rafraîchissement ne doit jamais casser la carte entière.
+    try {
+      if (this._map) this._updateBuses();
+      if (this._darkMode !== Boolean(hass.themes?.darkMode) && this._map) this._setTiles();
+    } catch (err) {
+      console.warn("palmbus-carte :", err);
+    }
   }
 
   connectedCallback() {
@@ -138,7 +160,7 @@ class PalmBusCarte extends HTMLElement {
   }
 
   _initMap() {
-    const L = window.L;
+    const L = Leaflet;
     const cfg = this._config;
     const home = this._hass.states["zone.home"]?.attributes;
     const centre = Array.isArray(cfg.centre)
@@ -173,7 +195,7 @@ class PalmBusCarte extends HTMLElement {
   }
 
   _setTiles() {
-    const L = window.L;
+    const L = Leaflet;
     this._darkMode = Boolean(this._hass.themes?.darkMode);
     if (!this._tiles) {
       this._tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -196,7 +218,7 @@ class PalmBusCarte extends HTMLElement {
       this._showError("Plan du réseau Palm Bus indisponible (l'intégration est-elle installée et à jour ?)");
       return;
     }
-    const L = window.L;
+    const L = Leaflet;
     const lines = new Map();
     this._lineLayers = new Map();
 
@@ -262,7 +284,7 @@ class PalmBusCarte extends HTMLElement {
       }
     }
     if (toggle && bounds.length) {
-      const all = bounds.reduce((acc, b) => acc.extend(b), window.L.latLngBounds(bounds[0].getSouthWest(), bounds[0].getNorthEast()));
+      const all = bounds.reduce((acc, b) => acc.extend(b), Leaflet.latLngBounds(bounds[0].getSouthWest(), bounds[0].getNorthEast()));
       this._map.fitBounds(all, { padding: [20, 20] });
     }
     this._updateBuses();
@@ -276,7 +298,7 @@ class PalmBusCarte extends HTMLElement {
   }
 
   _updateBuses() {
-    const L = window.L;
+    const L = Leaflet;
     if (!this._map || !L) return;
     const seen = new Set();
     for (const [entityId, state] of Object.entries(this._hass.states)) {

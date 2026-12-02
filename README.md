@@ -153,6 +153,9 @@ Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et d
 
 ## 📝 Nouveautés
 
+### 1.4.2
+- Carte : ne plante plus quand une autre carte du tableau de bord remplace la bibliothèque Leaflet (`L.icon is not a function`).
+
 ### 1.4.1
 - Carte : fond OpenStreetMap affiché correctement dans Home Assistant (tuiles « Access blocked » corrigées).
 
