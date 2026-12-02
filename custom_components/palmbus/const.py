@@ -64,6 +64,9 @@ ATTR_NEXT_DEPARTURES = "prochains_passages"
 ATTR_STOP_NAME = "nom_arret"
 ATTR_LINES = "lignes"
 ATTR_ALERTS = "perturbations"
+ATTR_BUS = "bus"
+ATTR_BUS_LAT = "latitude_bus"
+ATTR_BUS_LON = "longitude_bus"
 
 # --- Carte des bus en temps réel ---------------------------------------------
 CONF_MODE = "mode"

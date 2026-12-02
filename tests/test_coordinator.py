@@ -103,3 +103,20 @@ async def test_line_filter(coordinator: PalmBusCoordinator) -> None:
     coordinator.line_filter = {"R21"}
     deps = coordinator._build_departures(None, coordinator.static_data.cached_stop_times("S1"))
     assert {d.line for d in deps} == {"21"}
+
+
+async def test_bus_number_and_position(coordinator: PalmBusCoordinator, trip_feed) -> None:
+    """Le numéro du bus (et sa position) est rattaché à sa course, comme « 14 min · 427 »."""
+    from custom_components.palmbus.coordinator import _vehicles_from_positions
+
+    from .conftest import vehicle_feed
+
+    positions = _parse(vehicle_feed({"id": "427", "trip_id": "T2", "lat": 43.553, "lon": 7.02}))
+    vehicles = _vehicles_from_positions(positions, {})
+    deps = coordinator._build_departures(
+        None, coordinator.static_data.cached_stop_times("S1"), vehicles
+    )
+    by_trip = {d.trip_id: d for d in deps}
+    assert by_trip["T2"].vehicle == "427"
+    assert (by_trip["T2"].vehicle_lat, by_trip["T2"].vehicle_lon) == pytest.approx((43.553, 7.02))
+    assert by_trip["T1"].vehicle is None

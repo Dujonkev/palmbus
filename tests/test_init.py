@@ -34,6 +34,10 @@ def mock_feeds(aioclient_mock, trip_feed):
         ),
     )
     aioclient_mock.get(GTFS_RT_ALERTS_URL, content=empty_feed())
+    aioclient_mock.get(
+        GTFS_RT_VEHICLE_POSITIONS_URL,
+        content=vehicle_feed({"id": "427", "trip_id": "T1", "lat": 43.553, "lon": 7.02}),
+    )
     return aioclient_mock
 
 
@@ -71,6 +75,8 @@ async def test_stop_sensors(hass: HomeAssistant, mock_feeds, freezer) -> None:
     assert nxt.attributes["retard_minutes"] == 3
     assert nxt.attributes["horaire_theorique"] == "2026-11-25T07:05:00+00:00"
     assert nxt.attributes["dans_minutes"] == 8
+    assert nxt.attributes["bus"] == "427"
+    assert nxt.attributes["latitude_bus"] == pytest.approx(43.553)
     passages = nxt.attributes["prochains_passages"]
     assert [p["temps_reel"] for p in passages[:2]] == [True, False]
 
@@ -160,3 +166,20 @@ async def test_vehicles_are_purged(hass: HomeAssistant, aioclient_mock, freezer)
     await hass.async_block_till_done()
     assert registry.async_get_entity_id("device_tracker", DOMAIN, uid_512) is None
     assert registry.async_get_entity_id("device_tracker", DOMAIN, f"{entry.entry_id}_vehicle_457")
+
+
+async def test_network_api_and_card(hass: HomeAssistant, mock_feeds, hass_client) -> None:
+    """L'API du plan du réseau répond et la carte est servie par l'intégration."""
+    # Pas d'horloge figée ici : le jeton d'accès du client de test serait « du futur ».
+    await _setup(hass, _stop_entry())
+    client = await hass_client()
+
+    resp = await client.get("/api/palmbus/reseau")
+    assert resp.status == 200
+    network = await resp.json()
+    kinds = {f["properties"]["type"] for f in network["features"]}
+    assert kinds == {"ligne", "arret"}
+
+    resp = await client.get("/palmbus_static/palmbus-carte.js")
+    assert resp.status == 200
+    assert "palmbus-carte" in await resp.text()

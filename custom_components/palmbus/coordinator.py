@@ -16,6 +16,7 @@ from .const import (
     DOMAIN,
     GTFS_RT_ALERTS_URL,
     GTFS_RT_TRIP_UPDATES_URL,
+    GTFS_RT_VEHICLE_POSITIONS_URL,
     LATE_BUS_WINDOW,
     MAX_KEPT_DEPARTURES,
     SCHEDULE_HORIZON,
@@ -40,6 +41,19 @@ class Departure:
     estimated: datetime
     realtime: bool
     delay_minutes: int | None
+    # Bus affecté à la course (numéro de parc) et sa dernière position connue.
+    vehicle: str | None = None
+    vehicle_lat: float | None = None
+    vehicle_lon: float | None = None
+
+
+@dataclass
+class VehicleRef:
+    """Bus affecté à une course, d'après les flux temps réel."""
+
+    label: str
+    lat: float | None = None
+    lon: float | None = None
 
 
 @dataclass
@@ -137,8 +151,18 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
                 "Flux temps réel Palm Bus indisponible, horaires théoriques seuls : %s", err
             )
 
+        # Numéro et position du bus affecté à chaque course (facultatif).
+        vehicles: dict[str, VehicleRef] = {}
+        if trip_feed is not None:
+            vehicles.update(_vehicles_from_trip_updates(trip_feed))
         try:
-            all_departures = self._build_departures(trip_feed, stop_times)
+            positions = await self._async_fetch_feed(GTFS_RT_VEHICLE_POSITIONS_URL)
+            vehicles.update(_vehicles_from_positions(positions, vehicles))
+        except Exception:  # pylint: disable=broad-except
+            _LOGGER.debug("Flux des positions Palm Bus indisponible, ignoré", exc_info=True)
+
+        try:
+            all_departures = self._build_departures(trip_feed, stop_times, vehicles)
         except Exception as err:  # pylint: disable=broad-except
             raise UpdateFailed(
                 f"Réponse GTFS-RT Palm Bus invalide ou inattendue : {err}"
@@ -232,6 +256,7 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
         self,
         feed: gtfs_realtime_pb2.FeedMessage | None,
         stop_times: list[StopTime],
+        vehicles: dict[str, VehicleRef] | None = None,
     ) -> list[Departure]:
         now = datetime.now(UTC)
         past_cutoff = now - DEPARTURE_PAST_TOLERANCE
@@ -335,6 +360,12 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
                 )
             )
 
+        if vehicles:
+            for dep in departures:
+                ref = vehicles.get(dep.trip_id)
+                if ref is not None:
+                    dep.vehicle, dep.vehicle_lat, dep.vehicle_lon = ref.label, ref.lat, ref.lon
+
         departures.sort(key=lambda dep: dep.estimated)
         return departures[:MAX_KEPT_DEPARTURES]
 
@@ -378,6 +409,44 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
 
 
 _BUS_PASSED = object()
+
+
+def _vehicles_from_trip_updates(feed: gtfs_realtime_pb2.FeedMessage) -> dict[str, VehicleRef]:
+    """trip_id -> bus, d'après le champ `vehicle` des TripUpdates (sans position)."""
+    found: dict[str, VehicleRef] = {}
+    for entity in feed.entity:
+        if not entity.HasField("trip_update"):
+            continue
+        update = entity.trip_update
+        if not update.trip.trip_id or not update.HasField("vehicle"):
+            continue
+        label = update.vehicle.label or update.vehicle.id
+        if label:
+            found[update.trip.trip_id] = VehicleRef(label)
+    return found
+
+
+def _vehicles_from_positions(
+    feed: gtfs_realtime_pb2.FeedMessage, known: dict[str, VehicleRef]
+) -> dict[str, VehicleRef]:
+    """trip_id -> bus avec sa position, d'après le flux VehiclePositions."""
+    found: dict[str, VehicleRef] = {}
+    for entity in feed.entity:
+        if not entity.HasField("vehicle"):
+            continue
+        pos = entity.vehicle
+        trip_id = pos.trip.trip_id if pos.HasField("trip") else ""
+        if not trip_id:
+            continue
+        label = pos.vehicle.label or pos.vehicle.id or (
+            known[trip_id].label if trip_id in known else ""
+        )
+        if not label:
+            continue
+        lat = pos.position.latitude if pos.HasField("position") else None
+        lon = pos.position.longitude if pos.HasField("position") else None
+        found[trip_id] = VehicleRef(label, lat, lon)
+    return found
 
 
 def _stu_delay(stu) -> int | None:
