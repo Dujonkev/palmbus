@@ -16,6 +16,9 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import PalmBusConfigEntry
 from .const import (
     ATTR_ALERTS,
+    ATTR_BUS,
+    ATTR_BUS_LAT,
+    ATTR_BUS_LON,
     ATTR_DELAY,
     ATTR_ESTIMATED_TIME,
     ATTR_HEADSIGN,
@@ -105,9 +108,17 @@ def _departure_attrs(dep: Departure, *, with_line: bool = True) -> dict[str, Any
             ATTR_REALTIME: dep.realtime,
             ATTR_DELAY: dep.delay_minutes,
             ATTR_ROUTE_COLOR: f"#{dep.color}" if dep.color else None,
+            ATTR_BUS: dep.vehicle,
         }
     )
     return attrs
+
+
+def _bus_position(dep: Departure) -> dict[str, Any]:
+    """Position du bus attendu (pour l'afficher sur une carte ou calculer sa distance)."""
+    if dep.vehicle_lat is None or dep.vehicle_lon is None:
+        return {}
+    return {ATTR_BUS_LAT: dep.vehicle_lat, ATTR_BUS_LON: dep.vehicle_lon}
 
 
 def _minutes_until(when: datetime) -> int:
@@ -164,6 +175,7 @@ class PalmBusNextDepartureSensor(_PalmBusSensor):
         return {
             ATTR_STOP_NAME: data.stop_name,
             **_departure_attrs(data.departures[0]),
+            **_bus_position(data.departures[0]),
             ATTR_MINUTES: _minutes_until(data.departures[0].estimated),
             ATTR_NEXT_DEPARTURES: [
                 {**_departure_attrs(dep), ATTR_MINUTES: _minutes_until(dep.estimated)}
@@ -195,7 +207,12 @@ class PalmBusMinutesSensor(_PalmBusSensor):
         if not departures:
             return {}
         first = departures[0]
-        return {ATTR_LINE: first.line, ATTR_HEADSIGN: first.headsign, ATTR_REALTIME: first.realtime}
+        return {
+            ATTR_LINE: first.line,
+            ATTR_HEADSIGN: first.headsign,
+            ATTR_REALTIME: first.realtime,
+            ATTR_BUS: first.vehicle,
+        }
 
 
 class PalmBusLineSensor(_PalmBusSensor):
@@ -235,6 +252,7 @@ class PalmBusLineSensor(_PalmBusSensor):
             return {ATTR_NEXT_DEPARTURES: []}
         return {
             **_departure_attrs(departures[0]),
+            **_bus_position(departures[0]),
             ATTR_MINUTES: _minutes_until(departures[0].estimated),
             ATTR_NEXT_DEPARTURES: [
                 {**_departure_attrs(dep, with_line=False), ATTR_MINUTES: _minutes_until(dep.estimated)}

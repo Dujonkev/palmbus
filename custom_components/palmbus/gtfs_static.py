@@ -75,6 +75,8 @@ class TripInfo:
     route_id: str
     headsign: str
     service_id: str = ""
+    shape_id: str = ""
+    direction_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,8 @@ class GtfsStaticData:
     _zip_path: str | None = field(default=None, repr=False)
     _trip_ids_cache: dict[str, set[str]] = field(default_factory=dict, repr=False)
     _stop_times_cache: dict[str, list[StopTime]] = field(default_factory=dict, repr=False)
+    _network_cache: dict | None = field(default=None, repr=False)
+    _network_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     # -- Chargement -----------------------------------------------------
 
@@ -263,6 +267,8 @@ class GtfsStaticData:
                         route_id=row.get("route_id", ""),
                         headsign=row.get("trip_headsign") or "",
                         service_id=row.get("service_id") or "",
+                        shape_id=row.get("shape_id") or "",
+                        direction_id=row.get("direction_id") or "",
                     )
 
         return stops, routes, trips, calendar, calendar_dates
@@ -419,6 +425,159 @@ class GtfsStaticData:
 
         results.sort(key=lambda item: item[1])
         return results
+
+    # -- Plan du réseau (tracés des lignes + arrêts) ----------------------
+
+    async def async_network_geojson(self) -> dict:
+        """Tracés des lignes et arrêts desservis, en GeoJSON (calculé une fois).
+
+        Les tracés viennent de shapes.txt quand le GTFS en fournit ; sinon,
+        on relie les arrêts de la course la plus longue de chaque sens.
+        """
+        async with self._network_lock:
+            if self._network_cache is None:
+                loop = asyncio.get_running_loop()
+                self._network_cache = await loop.run_in_executor(None, self._build_network_sync)
+        return self._network_cache
+
+    def _build_network_sync(self) -> dict:
+        with zipfile.ZipFile(self._zip_path) as archive:
+            names = set(archive.namelist())
+
+            # 1) Arrêts de chaque ligne, et nombre d'arrêts de chaque course.
+            route_stops: dict[str, set[str]] = {}
+            trip_lengths: dict[str, int] = {}
+            with archive.open("stop_times.txt") as raw:
+                reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
+                header = next(reader)
+                trip_idx, stop_idx = header.index("trip_id"), header.index("stop_id")
+                for row in reader:
+                    if len(row) <= max(trip_idx, stop_idx):
+                        continue
+                    trip = self.trips.get(row[trip_idx])
+                    if trip is None:
+                        continue
+                    route_stops.setdefault(trip.route_id, set()).add(row[stop_idx])
+                    trip_lengths[row[trip_idx]] = trip_lengths.get(row[trip_idx], 0) + 1
+
+            # 2) Tracés : shapes.txt si présent et utilisé par les courses.
+            route_shapes: dict[str, set[str]] = {}
+            for trip in self.trips.values():
+                if trip.shape_id:
+                    route_shapes.setdefault(trip.route_id, set()).add(trip.shape_id)
+            shapes: dict[str, list[tuple[int, float, float]]] = {}
+            if route_shapes and "shapes.txt" in names:
+                wanted = set().union(*route_shapes.values())
+                with archive.open("shapes.txt") as raw:
+                    for row in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig")):
+                        shape_id = row.get("shape_id")
+                        if shape_id not in wanted:
+                            continue
+                        try:
+                            point = (
+                                int(row.get("shape_pt_sequence") or 0),
+                                float(row["shape_pt_lat"]),
+                                float(row["shape_pt_lon"]),
+                            )
+                        except (KeyError, ValueError):
+                            continue
+                        shapes.setdefault(shape_id, []).append(point)
+
+            route_lines: dict[str, list[list[list[float]]]] = {}
+            for route_id, shape_ids in route_shapes.items():
+                for shape_id in sorted(shape_ids):
+                    points = sorted(shapes.get(shape_id, []))
+                    if len(points) >= 2:
+                        route_lines.setdefault(route_id, []).append(
+                            [[round(lon, 5), round(lat, 5)] for _, lat, lon in points]
+                        )
+
+            # 3) Repli : la course la plus longue de chaque sens, arrêt par arrêt.
+            missing = {rid for rid in route_stops if rid not in route_lines}
+            if missing:
+                longest: dict[tuple[str, str], tuple[int, str]] = {}
+                for trip_id, length in trip_lengths.items():
+                    trip = self.trips[trip_id]
+                    if trip.route_id not in missing:
+                        continue
+                    key = (trip.route_id, trip.direction_id)
+                    if length > longest.get(key, (0, ""))[0]:
+                        longest[key] = (length, trip_id)
+                chosen = {trip_id: key[0] for key, (_, trip_id) in longest.items()}
+                sequences: dict[str, list[tuple[int, str]]] = {}
+                with archive.open("stop_times.txt") as raw:
+                    reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
+                    header = next(reader)
+                    trip_idx, stop_idx = header.index("trip_id"), header.index("stop_id")
+                    seq_idx = header.index("stop_sequence") if "stop_sequence" in header else -1
+                    for row in reader:
+                        if len(row) <= max(trip_idx, stop_idx) or row[trip_idx] not in chosen:
+                            continue
+                        try:
+                            seq = int(row[seq_idx]) if seq_idx >= 0 else 0
+                        except ValueError:
+                            seq = 0
+                        sequences.setdefault(row[trip_idx], []).append((seq, row[stop_idx]))
+                for trip_id, seq in sequences.items():
+                    coords = []
+                    for _, stop_id in sorted(seq):
+                        stop = self.stops.get(stop_id)
+                        if stop and stop.lat is not None and stop.lon is not None:
+                            coords.append([round(stop.lon, 5), round(stop.lat, 5)])
+                    if len(coords) >= 2:
+                        route_lines.setdefault(chosen[trip_id], []).append(coords)
+
+        features: list[dict] = []
+        for route_id in sorted(route_lines, key=lambda rid: _line_sort_key(self.route_info(rid).short_name)):
+            route = self.route_info(route_id)
+            for coords in route_lines[route_id]:
+                features.append(
+                    {
+                        "type": "Feature",
+                        "geometry": {"type": "LineString", "coordinates": coords},
+                        "properties": {
+                            "type": "ligne",
+                            "route_id": route_id,
+                            "ligne": route.short_name,
+                            "nom": route.long_name,
+                            "couleur": f"#{route.color}" if route.color else "#0a5aa6",
+                            "couleur_texte": f"#{route.text_color}" if route.text_color else "#ffffff",
+                        },
+                    }
+                )
+
+        stop_lines: dict[str, set[str]] = {}
+        for route_id, stop_ids in route_stops.items():
+            for stop_id in stop_ids:
+                stop_lines.setdefault(stop_id, set()).add(route_id)
+        for stop_id, route_ids in sorted(stop_lines.items()):
+            stop = self.stops.get(stop_id)
+            if stop is None or stop.lat is None or stop.lon is None:
+                continue
+            routes = sorted(
+                (self.route_info(rid) for rid in route_ids),
+                key=lambda r: _line_sort_key(r.short_name),
+            )
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "Point", "coordinates": [stop.lon, stop.lat]},
+                    "properties": {
+                        "type": "arret",
+                        "stop_id": stop_id,
+                        "nom": stop.name,
+                        "lignes": [
+                            {
+                                "ligne": r.short_name,
+                                "couleur": f"#{r.color}" if r.color else "#0a5aa6",
+                                "couleur_texte": f"#{r.text_color}" if r.text_color else "#ffffff",
+                            }
+                            for r in routes
+                        ],
+                    },
+                }
+            )
+        return {"type": "FeatureCollection", "features": features}
 
     def route_info(self, route_id: str) -> RouteInfo:
         return self.routes.get(route_id) or RouteInfo(route_id, route_id, "")

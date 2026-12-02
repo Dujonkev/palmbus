@@ -73,3 +73,54 @@ def test_parse_gtfs_time() -> None:
     assert _parse_gtfs_time("25:10:30") == 25 * 3600 + 10 * 60 + 30
     assert _parse_gtfs_time("") is None
     assert _parse_gtfs_time("8:00") is None
+
+
+async def test_network_geojson_from_stops(gtfs_zip_path: str) -> None:
+    """Sans shapes.txt, le tracé relie les arrêts de la course la plus longue."""
+    data = await _load(gtfs_zip_path)
+    network = await data.async_network_geojson()
+    lines = [f for f in network["features"] if f["properties"]["type"] == "ligne"]
+    stops = {f["properties"]["nom"]: f for f in network["features"] if f["properties"]["type"] == "arret"}
+
+    line2 = next(f for f in lines if f["properties"]["ligne"] == "2")
+    assert line2["properties"]["couleur"] == "#3FB5E8"
+    # Gare SNCF → Hôtel de Ville → La Bocca, en [lon, lat].
+    assert line2["geometry"]["coordinates"] == [[7.02, 43.553], [7.01, 43.551], [6.98, 43.55]]
+    assert [line["ligne"] for line in stops["Hôtel de Ville"]["properties"]["lignes"]] == ["2", "21"]
+    # Mis en cache : même objet au second appel.
+    assert await data.async_network_geojson() is network
+
+
+async def test_network_geojson_from_shapes(tmp_path) -> None:
+    """Avec shapes.txt, les tracés réels sont utilisés (triés par shape_pt_sequence)."""
+    import zipfile
+
+    from .conftest import CALENDAR, ROUTES, STOP_TIMES, STOPS
+
+    path = tmp_path / "gtfs.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("stops.txt", STOPS)
+        archive.writestr("routes.txt", ROUTES)
+        archive.writestr("calendar.txt", CALENDAR)
+        archive.writestr("stop_times.txt", STOP_TIMES)
+        archive.writestr(
+            "trips.txt",
+            "route_id,service_id,trip_id,trip_headsign,shape_id\n"
+            "R2,SEMAINE,T1,La Bocca,SH2\nR2,SEMAINE,T2,La Bocca,SH2\n"
+            "R2,SEMAINE,T3,La Bocca,SH2\nR21,SEMAINE,TNUIT,Gare SNCF,\n",
+        )
+        archive.writestr(
+            "shapes.txt",
+            "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n"
+            "SH2,43.55,6.98,3\nSH2,43.553,7.02,1\nSH2,43.552,7.015,2\n",
+        )
+    data = await _load(str(path))
+    network = await data.async_network_geojson()
+    coords = {
+        f["properties"]["ligne"]: f["geometry"]["coordinates"]
+        for f in network["features"]
+        if f["properties"]["type"] == "ligne"
+    }
+    assert coords["2"] == [[7.02, 43.553], [7.015, 43.552], [6.98, 43.55]]
+    # La ligne 21 n'a pas de shape : repli sur ses arrêts.
+    assert coords["21"] == [[6.98, 43.55], [7.01, 43.551]]

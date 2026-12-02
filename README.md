@@ -21,6 +21,8 @@ Intégration Home Assistant non officielle pour le réseau de transport en commu
 - Attributs détaillés sur chaque capteur : ligne, direction, horaire théorique, horaire estimé, retard, couleur de la ligne, et la liste des prochains passages à venir.
 - Un capteur **perturbations** par arrêt, avec le nombre de perturbations en cours sur les lignes concernées.
 - 🗺️ **Bus en temps réel sur la carte** : chaque bus en circulation apparaît sur la carte de Home Assistant, avec une pastille à la couleur de sa ligne, son numéro et une flèche de direction (mise à jour toutes les 15 secondes).
+- 🧭 **Carte du réseau `custom:palmbus-carte`** (fournie avec l'intégration, inspirée de [My Bus Finder](https://mybusfinder.fr/app/)) : tracé de chaque ligne à sa couleur, arrêts avec leurs lignes, bus en temps réel qui glissent d'une position à l'autre, et barre de lignes pour mettre une ligne en avant.
+- 🔢 **Numéro du bus attendu** sur chaque passage (« 14 min · bus 427 »), avec sa position pour le prochain bus.
 - Rafraîchissement automatique des données en temps réel (toutes les 30 secondes par défaut).
 - Données statiques (arrêts, lignes, horaires théoriques) mises en cache et rafraîchies toutes les 24 heures.
 - Logo et icônes dédiés, intégrés nativement dans Home Assistant (page Intégrations).
@@ -66,6 +68,9 @@ horaire_estime: "2026-09-03T22:05:54+00:00"
 temps_reel: true
 retard_minutes: 3
 couleur_ligne: "#3fb5e8"
+bus: "427"
+latitude_bus: 43.5531
+longitude_bus: 6.9712
 dans_minutes: 4
 prochains_passages:
   - ligne: "2"
@@ -110,6 +115,26 @@ Un bus absent du flux depuis plus de 5 minutes devient indisponible et disparaî
 Au bout d'une heure sans nouvelles (fin de service), son entité est supprimée : elle sera recréée automatiquement quand le bus reprendra du service. Plus d'entités « fantômes » qui s'accumulent.
 Avec une carte filtrée (ex. `auto-entities`), utilisez le motif `device_tracker.palm_bus_bus_en_temps_reel_*`.
 
+## 🧭 Carte du réseau (`custom:palmbus-carte`)
+
+La carte est servie par l'intégration et chargée automatiquement : rien à ajouter dans les ressources du tableau de bord.
+Après mise à jour et redémarrage, ajoutez une carte **Manuel** :
+
+```yaml
+type: custom:palmbus-carte
+titre: Palm Bus
+hauteur: 450          # en pixels
+lignes: ["A", "1", "2"] # facultatif : n'afficher que ces lignes
+arrets: true          # arrêts visibles à partir du zoom 15 (zoom_arrets)
+zoom: 14              # centrée sur la maison (ou centre: [43.55, 6.97])
+barre_lignes: true    # pastilles des lignes : un clic met la ligne en avant
+```
+
+- Les **tracés** viennent du GTFS (`shapes.txt`) ; si le réseau n'en publie pas, les arrêts de chaque ligne sont reliés dans l'ordre.
+- Les **bus** sont ceux de l'entrée « Bus en temps réel sur la carte » (à ajouter si ce n'est pas déjà fait) ; un clic ouvre la fiche du bus.
+- En thème sombre, le fond de carte passe automatiquement en mode nuit.
+- Le plan du réseau est aussi disponible en GeoJSON via l'API authentifiée `GET /api/palmbus/reseau`.
+
 ## 🩺 Diagnostics
 
 En cas de souci, **Paramètres → Appareils et services → Palm Bus → ⋮ → Télécharger les diagnostics** produit un résumé (version du GTFS, nombre d'horaires chargés pour l'arrêt, disponibilité du temps réel, prochains passages calculés) à joindre à une [issue](https://github.com/Dujonkev/palmbus/issues).
@@ -127,6 +152,11 @@ Pour publier une version : mettre à jour `version` dans `manifest.json`, puis p
 Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
 
 ## 📝 Nouveautés
+
+### 1.4.0
+- Nouvelle carte `custom:palmbus-carte` : tracés des lignes, arrêts, bus en temps réel et mise en avant d'une ligne, à la manière de My Bus Finder.
+- Numéro du bus attendu sur chaque passage (attribut `bus`), et position du prochain bus (`latitude_bus`, `longitude_bus`).
+- API `GET /api/palmbus/reseau` (plan du réseau en GeoJSON).
 
 ### 1.3.1
 - Tests du config flow et des options, cache GTFS isolé entre les tests.
@@ -166,6 +196,8 @@ GTFS-Realtime feeds.
 - Next-departure sensors per stop and per line, a "next bus in N minutes" sensor and
   a disruptions sensor, using real-time data with a fallback to the timetable.
 - Optional live map of every bus on the network (`device_tracker` entities).
+- Bundled `custom:palmbus-carte` Lovelace card: route shapes in line colours, stops,
+  live buses and a line picker; plus the vehicle number of each upcoming bus.
 - Diagnostics download and full English/French translations.
 
 Install it through HACS (custom repository `https://github.com/Dujonkev/palmbus`,
