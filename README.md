@@ -153,6 +153,9 @@ Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et d
 
 ## 📝 Nouveautés
 
+### 1.4.1
+- Carte : fond OpenStreetMap affiché correctement dans Home Assistant (tuiles « Access blocked » corrigées).
+
 ### 1.4.0
 - Nouvelle carte `custom:palmbus-carte` : tracés des lignes, arrêts, bus en temps réel et mise en avant d'une ligne, à la manière de My Bus Finder.
 - Numéro du bus attendu sur chaque passage (attribut `bus`), et position du prochain bus (`latitude_bus`, `longitude_bus`).

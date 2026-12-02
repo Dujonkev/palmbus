@@ -178,6 +178,9 @@ class PalmBusCarte extends HTMLElement {
     if (!this._tiles) {
       this._tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
+        // Home Assistant impose « Referrer-Policy: same-origin » : sans en-tête
+        // Referer, les serveurs OpenStreetMap renvoient une tuile « Access blocked ».
+        referrerPolicy: "strict-origin-when-cross-origin",
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &middot; Palm Bus',
       }).addTo(this._map);
     }
