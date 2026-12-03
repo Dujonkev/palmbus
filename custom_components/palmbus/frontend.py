@@ -47,6 +47,59 @@ class PalmBusNetworkView(HomeAssistantView):
         return self.json(network)
 
 
+class PalmBusLinesPublicView(HomeAssistantView):
+    """Tracés des lignes seuls, en GeoJSON, sans authentification.
+
+    Pour les cartes tierces (ex. Google Map Card, option `geojson_layers`) qui
+    chargent une URL sans jeton. Ne contient que des données publiques
+    (GTFS open data), calculées une fois et mises en cache.
+    Filtre facultatif : `?lignes=A,1,2` (numéros de lignes).
+    """
+
+    url = f"/api/{DOMAIN}/lignes.geojson"
+    name = f"api:{DOMAIN}:lignes"
+    requires_auth = False
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+
+    async def get(self, request: web.Request) -> web.Response:
+        try:
+            static_data = await async_get_static_data(self._hass)
+            network = await static_data.async_network_geojson()
+        except Exception as err:  # pylint: disable=broad-except
+            _LOGGER.warning("Tracés Palm Bus indisponibles : %s", err)
+            return self.json_message("Tracés Palm Bus indisponibles", status_code=503)
+        wanted = {
+            name.strip()
+            for name in request.query.get("lignes", "").split(",")
+            if name.strip()
+        }
+        features = []
+        for feature in network["features"]:
+            props = feature["properties"]
+            if props.get("type") != "ligne":
+                continue
+            if wanted and props["ligne"] not in wanted:
+                continue
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": feature["geometry"],
+                    "properties": {
+                        **props,
+                        # Style « simplestyle », compris par de nombreuses cartes.
+                        "stroke": props["couleur"],
+                        "stroke-width": 4,
+                        "stroke-opacity": 0.85,
+                    },
+                }
+            )
+        response = self.json({"type": "FeatureCollection", "features": features})
+        response.headers["Cache-Control"] = "public, max-age=3600"
+        return response
+
+
 async def async_register_frontend(hass: HomeAssistant) -> None:
     """Enregistre l'API et la carte (une seule fois, même avec plusieurs entrées)."""
     domain_data = hass.data.setdefault(DOMAIN, {})
@@ -55,6 +108,7 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
     domain_data[_REGISTERED_KEY] = True
 
     hass.http.register_view(PalmBusNetworkView(hass))
+    hass.http.register_view(PalmBusLinesPublicView(hass))
 
     www = Path(__file__).parent / "www"
     try:
