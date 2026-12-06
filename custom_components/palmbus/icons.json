@@ -1,0 +1,26 @@
+{
+  "entity": {
+    "sensor": {
+      "next_departure": {
+        "default": "mdi:bus-clock"
+      },
+      "minutes_until": {
+        "default": "mdi:timer-sand"
+      },
+      "line_next_departure": {
+        "default": "mdi:bus-stop"
+      },
+      "alerts": {
+        "default": "mdi:alert-circle-outline",
+        "state": {
+          "0": "mdi:check-circle-outline"
+        }
+      }
+    }
+  },
+  "services": {
+    "get_departures": {
+      "service": "mdi:bus-clock"
+    }
+  }
+}

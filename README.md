@@ -184,6 +184,10 @@ Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et d
 
 ## 📝 Nouveautés
 
+### 1.5.1
+
+- Icônes déclarées dans `icons.json` ; le capteur perturbations passe en coche verte quand il n'y en a aucune.
+
 ### 1.5.0
 
 - Nouvelle action `palmbus.get_departures` (prochains passages renvoyés en réponse).

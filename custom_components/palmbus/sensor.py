@@ -153,7 +153,6 @@ class PalmBusNextDepartureSensor(_PalmBusSensor):
     """Affiche l'heure du prochain passage à l'arrêt suivi."""
 
     _attr_translation_key = "next_departure"
-    _attr_icon = "mdi:bus-clock"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
     def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry) -> None:
@@ -188,7 +187,6 @@ class PalmBusMinutesSensor(_PalmBusSensor):
     """Nombre de minutes avant le prochain bus (pratique pour les automatisations)."""
 
     _attr_translation_key = "minutes_until"
-    _attr_icon = "mdi:timer-sand"
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_suggested_display_precision = 0
@@ -219,7 +217,6 @@ class PalmBusLineSensor(_PalmBusSensor):
     """Prochain passage d'une ligne donnée à l'arrêt suivi."""
 
     _attr_translation_key = "line_next_departure"
-    _attr_icon = "mdi:bus-stop"
     _attr_device_class = SensorDeviceClass.TIMESTAMP
 
     def __init__(
@@ -265,7 +262,6 @@ class PalmBusAlertsSensor(_PalmBusSensor):
     """Nombre de perturbations en cours sur les lignes / l'arrêt suivis."""
 
     _attr_translation_key = "alerts"
-    _attr_icon = "mdi:alert-circle-outline"
     _attr_native_unit_of_measurement = "perturbation(s)"
 
     def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry) -> None:
