@@ -200,7 +200,7 @@ cards:
       - ligne
       - direction
   - type: markdown
-    content: >-
+    content: |-
       {% set p = state_attr('sensor.palm_bus_blanchisserie_prochain_passage', 'prochains_passages') or [] %}
       | Ligne | Direction | Dans | |
       |:-:|:--|--:|:-:|
@@ -218,7 +218,7 @@ cards:
         above: 0
     card:
       type: markdown
-      content: >-
+      content: |-
         {% for a in state_attr('sensor.palm_bus_blanchisserie_perturbations', 'perturbations') or [] %}
         ⚠️ **{{ a.ligne or 'Réseau' }}** — {{ a.titre }}
         {% endfor %}
