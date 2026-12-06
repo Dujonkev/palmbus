@@ -82,6 +82,12 @@ triggers:
     below: !input threshold
 
 conditions:
+  # Après un redémarrage ou une coupure, le capteur repasse sous le seuil sans
+  # qu'un bus approche vraiment : on ignore ces faux franchissements.
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state not in ['unavailable', 'unknown'] }}
   - condition: time
     after: !input after
     before: !input before
