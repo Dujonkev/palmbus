@@ -166,6 +166,74 @@ actions:
 Chaque passage contient `ligne`, `direction`, `horaire_theorique`, `horaire_estime`,
 `dans_minutes`, `temps_reel`, `retard_minutes` et `bus`.
 
+## 🎨 Carte prête à l'emploi
+
+Uniquement des cartes natives de Home Assistant : rien à installer. Tableau de bord →
+✏️ **Modifier** → **+ Ajouter une carte** → **Manuel**, puis colle le YAML ci-dessous
+(aussi dans [`examples/carte-dashboard.yaml`](examples/carte-dashboard.yaml)).
+
+<details>
+<summary>Afficher le YAML de la carte</summary>
+
+```yaml
+# Carte « Prochains bus » prête à l'emploi (cartes natives de Home Assistant uniquement).
+# Remplace « blanchisserie » par le nom de ton arrêt (tel qu'il apparaît dans les entités).
+type: vertical-stack
+cards:
+  - type: heading
+    heading: Blanchisserie
+    icon: mdi:bus-stop
+    badges:
+      - type: entity
+        entity: sensor.palm_bus_blanchisserie_perturbations
+        show_state: true
+        visibility:
+          - condition: numeric_state
+            entity: sensor.palm_bus_blanchisserie_perturbations
+            above: 0
+  - type: tile
+    entity: sensor.palm_bus_blanchisserie_prochain_bus_dans
+    name: Prochain bus dans
+    vertical: false
+    state_content:
+      - state
+      - ligne
+      - direction
+  - type: markdown
+    content: >-
+      {% set p = state_attr('sensor.palm_bus_blanchisserie_prochain_passage', 'prochains_passages') or [] %}
+      | Ligne | Direction | Dans | |
+      |:-:|:--|--:|:-:|
+      {% for d in p[:6] -%}
+      | **{{ d.ligne }}** | {{ d.direction }} | {{ d.dans_minutes }} min | {{ '🛰️' if d.temps_reel else '🕒' }}{{ ' +' ~ d.retard_minutes if d.retard_minutes }} |
+      {% else -%}
+      | | Aucun passage prévu | | |
+      {% endfor %}
+
+      <sub>🛰️ temps réel · 🕒 horaire théorique</sub>
+  - type: conditional
+    conditions:
+      - condition: numeric_state
+        entity: sensor.palm_bus_blanchisserie_perturbations
+        above: 0
+    card:
+      type: markdown
+      content: >-
+        {% for a in state_attr('sensor.palm_bus_blanchisserie_perturbations', 'perturbations') or [] %}
+        ⚠️ **{{ a.ligne or 'Réseau' }}** — {{ a.titre }}
+        {% endfor %}
+```
+
+</details>
+
+## 🤖 Blueprint : Prévenir quand le bus approche
+
+[![Importer le blueprint dans Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fbus_approche.yaml)
+
+Notification quand le prochain bus passe sous X minutes, dans une plage horaire et des jours choisis, pour une ligne ou toutes. Clique sur le bouton, puis **Paramètres → Automatisations
+et scènes → Blueprints → Prévenir quand le bus approche** pour créer l'automatisation.
+Fichier : [`blueprints/automation/palmbus/bus_approche.yaml`](blueprints/automation/palmbus/bus_approche.yaml).
+
 ## 🩺 Diagnostics
 
 En cas de souci, **Paramètres → Appareils et services → Palm Bus → ⋮ → Télécharger les diagnostics** produit un résumé (version du GTFS, nombre d'horaires chargés pour l'arrêt, disponibilité du temps réel, prochains passages calculés) à joindre à une [issue](https://github.com/Dujonkev/palmbus/issues).

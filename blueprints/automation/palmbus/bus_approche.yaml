@@ -1,0 +1,104 @@
+blueprint:
+  name: Palm Bus – Prévenir quand le bus approche
+  description: >-
+    Envoie une notification quand le prochain bus à ton arrêt passe sous un
+    certain nombre de minutes, uniquement dans la plage horaire choisie
+    (par exemple le matin avant de partir).
+  domain: automation
+  author: Dujonkev
+  source_url: https://github.com/Dujonkev/palmbus/blob/main/blueprints/automation/palmbus/bus_approche.yaml
+  homeassistant:
+    min_version: 2024.11.0
+  input:
+    minutes_sensor:
+      name: Capteur « Prochain bus dans »
+      description: Le capteur en minutes de l'arrêt à surveiller.
+      selector:
+        entity:
+          filter:
+            - integration: palmbus
+              domain: sensor
+              device_class: duration
+    threshold:
+      name: Prévenir à (minutes)
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 30
+          unit_of_measurement: min
+          mode: slider
+    line:
+      name: Ligne (facultatif)
+      description: Ne prévenir que pour cette ligne (ex. « 2 »). Vide = toutes les lignes.
+      default: ""
+      selector:
+        text: {}
+    after:
+      name: À partir de
+      default: "06:30:00"
+      selector:
+        time: {}
+    before:
+      name: Jusqu'à
+      default: "09:00:00"
+      selector:
+        time: {}
+    weekdays:
+      name: Jours
+      default: [mon, tue, wed, thu, fri]
+      selector:
+        select:
+          multiple: true
+          mode: list
+          options:
+            - label: Lundi
+              value: mon
+            - label: Mardi
+              value: tue
+            - label: Mercredi
+              value: wed
+            - label: Jeudi
+              value: thu
+            - label: Vendredi
+              value: fri
+            - label: Samedi
+              value: sat
+            - label: Dimanche
+              value: sun
+    notify_device:
+      name: Téléphone à prévenir
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  wanted_line: !input line
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input minutes_sensor
+    below: !input threshold
+
+conditions:
+  - condition: time
+    after: !input after
+    before: !input before
+    weekday: !input weekdays
+  - condition: template
+    value_template: >-
+      {{ wanted_line | string | trim == ''
+         or (trigger.to_state.attributes.ligne | string | lower) == (wanted_line | string | trim | lower) }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "🚌 Ligne {{ trigger.to_state.attributes.ligne }} dans {{ trigger.to_state.state }} min"
+    message: >-
+      Direction {{ trigger.to_state.attributes.direction }}
+      {%- if trigger.to_state.attributes.bus %} · bus {{ trigger.to_state.attributes.bus }}{% endif %}
+      {%- if not trigger.to_state.attributes.temps_reel %} (horaire théorique){% endif %}
+
+mode: single

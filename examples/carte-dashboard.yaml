@@ -1,0 +1,46 @@
+# Carte « Prochains bus » prête à l'emploi (cartes natives de Home Assistant uniquement).
+# Remplace « blanchisserie » par le nom de ton arrêt (tel qu'il apparaît dans les entités).
+type: vertical-stack
+cards:
+  - type: heading
+    heading: Blanchisserie
+    icon: mdi:bus-stop
+    badges:
+      - type: entity
+        entity: sensor.palm_bus_blanchisserie_perturbations
+        show_state: true
+        visibility:
+          - condition: numeric_state
+            entity: sensor.palm_bus_blanchisserie_perturbations
+            above: 0
+  - type: tile
+    entity: sensor.palm_bus_blanchisserie_prochain_bus_dans
+    name: Prochain bus dans
+    vertical: false
+    state_content:
+      - state
+      - ligne
+      - direction
+  - type: markdown
+    content: >-
+      {% set p = state_attr('sensor.palm_bus_blanchisserie_prochain_passage', 'prochains_passages') or [] %}
+      | Ligne | Direction | Dans | |
+      |:-:|:--|--:|:-:|
+      {% for d in p[:6] -%}
+      | **{{ d.ligne }}** | {{ d.direction }} | {{ d.dans_minutes }} min | {{ '🛰️' if d.temps_reel else '🕒' }}{{ ' +' ~ d.retard_minutes if d.retard_minutes }} |
+      {% else -%}
+      | | Aucun passage prévu | | |
+      {% endfor %}
+
+      <sub>🛰️ temps réel · 🕒 horaire théorique</sub>
+  - type: conditional
+    conditions:
+      - condition: numeric_state
+        entity: sensor.palm_bus_blanchisserie_perturbations
+        above: 0
+    card:
+      type: markdown
+      content: >-
+        {% for a in state_attr('sensor.palm_bus_blanchisserie_perturbations', 'perturbations') or [] %}
+        ⚠️ **{{ a.ligne or 'Réseau' }}** — {{ a.titre }}
+        {% endfor %}
