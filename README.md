@@ -4,7 +4,7 @@ Intégration Home Assistant non officielle pour le réseau de transport en commu
 
 [![Validate](https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml/badge.svg)](https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml)
 [![HACS](https://img.shields.io/badge/HACS-custom-41BDF5.svg)](https://hacs.xyz)
-![Home Assistant 2024.4+](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-blue.svg)
+![Home Assistant 2024.11+](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-blue.svg)
 
 *English summary at the [end of this page](#-english).*
 
@@ -143,6 +143,29 @@ barre_lignes: true    # pastilles des lignes : un clic met la ligne en avant
       stroke_width: 4
   ```
 
+## 🗣️ Action `palmbus.get_departures`
+
+Renvoie les prochains passages d'un arrêt dans une variable, pratique pour un script,
+une notification ou l'assistant vocal :
+
+```yaml
+actions:
+  - action: palmbus.get_departures
+    data:
+      config_entry_id: <choisir l'arrêt dans l'éditeur>
+      line: "2"     # facultatif
+      limit: 3      # facultatif (5 par défaut)
+    response_variable: bus
+  - action: notify.mobile_app_mon_telephone
+    data:
+      message: >-
+        Prochain {{ bus.passages[0].ligne }} vers {{ bus.passages[0].direction }}
+        dans {{ bus.passages[0].dans_minutes }} min
+```
+
+Chaque passage contient `ligne`, `direction`, `horaire_theorique`, `horaire_estime`,
+`dans_minutes`, `temps_reel`, `retard_minutes` et `bus`.
+
 ## 🩺 Diagnostics
 
 En cas de souci, **Paramètres → Appareils et services → Palm Bus → ⋮ → Télécharger les diagnostics** produit un résumé (version du GTFS, nombre d'horaires chargés pour l'arrêt, disponibilité du temps réel, prochains passages calculés) à joindre à une [issue](https://github.com/Dujonkev/palmbus/issues).
@@ -160,6 +183,14 @@ Pour publier une version : mettre à jour `version` dans `manifest.json`, puis p
 Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
 
 ## 📝 Nouveautés
+
+### 1.5.0
+
+- Nouvelle action `palmbus.get_departures` (prochains passages renvoyés en réponse).
+- Les flux temps réel sont téléchargés une seule fois pour tous les arrêts et la carte
+  des bus (cache de 10 s) : moins de requêtes vers transport.data.gouv.fr.
+- Coordinateurs rattachés explicitement à leur entrée (compatibilité HA 2026).
+- Version minimale de Home Assistant : 2024.11.
 
 ### 1.4.3
 - Nouvelle URL publique `GET /api/palmbus/lignes.geojson` (tracés seuls, filtre `?lignes=A,1`) pour afficher les lignes sur d'autres cartes, par exemple Google Map Card (`geojson_layers`).
@@ -219,4 +250,4 @@ GTFS-Realtime feeds.
 
 Install it through HACS (custom repository `https://github.com/Dujonkev/palmbus`,
 category *Integration*), restart Home Assistant, then add **Palm Bus** from
-**Settings → Devices & services**. Requires Home Assistant 2024.4 or newer.
+**Settings → Devices & services**. Requires Home Assistant 2024.11 or newer. The `palmbus.get_departures` action returns the next departures of a stop as response data.

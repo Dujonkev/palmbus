@@ -6,9 +6,8 @@ from datetime import datetime, UTC
 import logging
 import time
 
-from google.transit import gtfs_realtime_pb2
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -17,11 +16,10 @@ from .const import (
     VEHICLE_PURGE_AFTER,
     VEHICLES_SCAN_INTERVAL,
 )
+from .feeds import async_get_feed
 from .gtfs_static import GtfsStaticData, async_get_static_data
 
 _LOGGER = logging.getLogger(__name__)
-
-_FETCH_TIMEOUT = 20
 
 _STATUS_LABELS = {
     0: "Arrive à",  # INCOMING_AT
@@ -59,6 +57,7 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
         hass: HomeAssistant,
         static_data: GtfsStaticData,
         *,
+        config_entry: ConfigEntry | None = None,
         line_filter: list[str] | None,
     ) -> None:
         super().__init__(
@@ -66,8 +65,8 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
             _LOGGER,
             name=f"{DOMAIN}_vehicles",
             update_interval=VEHICLES_SCAN_INTERVAL,
+            config_entry=config_entry,
         )
-        self._session = async_get_clientsession(hass)
         self.static_data = static_data
         self.line_filter = set(line_filter) if line_filter else None
         self._vehicles: dict[str, Vehicle] = {}
@@ -79,11 +78,7 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
             _LOGGER.debug("GTFS statique non rafraîchi, données en mémoire utilisées", exc_info=True)
 
         try:
-            async with self._session.get(GTFS_RT_VEHICLE_POSITIONS_URL, timeout=_FETCH_TIMEOUT) as resp:
-                resp.raise_for_status()
-                content = await resp.read()
-            feed = gtfs_realtime_pb2.FeedMessage()
-            feed.ParseFromString(content)
+            feed = await async_get_feed(self.hass, GTFS_RT_VEHICLE_POSITIONS_URL)
         except Exception as err:  # pylint: disable=broad-except
             raise UpdateFailed(f"Positions des bus Palm Bus indisponibles : {err}") from err
 

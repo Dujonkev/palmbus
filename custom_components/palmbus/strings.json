@@ -76,5 +76,36 @@
         "name": "Line {line} next departure"
       }
     }
+  },
+  "services": {
+    "get_departures": {
+      "name": "Get departures",
+      "description": "Returns the next departures at a followed stop (real time when available).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Stop",
+          "description": "Configured Palm Bus stop."
+        },
+        "line": {
+          "name": "Line",
+          "description": "Only keep one line (optional)."
+        },
+        "limit": {
+          "name": "Number of departures",
+          "description": "Maximum number of departures returned."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "Palm Bus stop not found."
+    },
+    "not_a_stop": {
+      "message": "This entry is the live bus map, not a stop."
+    },
+    "entry_not_loaded": {
+      "message": "This stop is not loaded right now."
+    }
   }
 }

@@ -30,6 +30,7 @@ from .const import (
 from .coordinator import PalmBusCoordinator
 from .frontend import async_register_frontend
 from .gtfs_static import async_get_static_data
+from .services import async_setup_services
 from .vehicles import PalmBusVehiclesCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,7 +44,8 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Enregistre la carte Palm Bus et l'API du plan du réseau."""
+    """Enregistre la carte Palm Bus, l'API du plan du réseau et les actions."""
+    async_setup_services(hass)
     try:
         await async_register_frontend(hass)
     except Exception:  # pylint: disable=broad-except
@@ -67,7 +69,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PalmBusConfigEntry) -> b
 
     if entry.data.get(CONF_MODE) == MODE_VEHICLES:
         vehicles = PalmBusVehiclesCoordinator(
-            hass, static_data, line_filter=entry.options.get(CONF_LINE_FILTER)
+            hass,
+            static_data,
+            config_entry=entry,
+            line_filter=entry.options.get(CONF_LINE_FILTER),
         )
         await vehicles.async_config_entry_first_refresh()
         entry.runtime_data = vehicles
@@ -78,6 +83,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PalmBusConfigEntry) -> b
     coordinator = PalmBusCoordinator(
         hass,
         static_data,
+        config_entry=entry,
         stop_id=entry.data[CONF_STOP_ID],
         stop_name=entry.data[CONF_STOP_NAME],
         line_filter=entry.options.get(CONF_LINE_FILTER),

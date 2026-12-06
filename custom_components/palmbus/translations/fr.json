@@ -76,5 +76,36 @@
         "name": "Prochain passage ligne {line}"
       }
     }
+  },
+  "services": {
+    "get_departures": {
+      "name": "Prochains passages",
+      "description": "Renvoie les prochains passages à un arrêt suivi (temps réel si disponible).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Arrêt",
+          "description": "Arrêt Palm Bus configuré."
+        },
+        "line": {
+          "name": "Ligne",
+          "description": "Ne garder qu'une ligne (facultatif)."
+        },
+        "limit": {
+          "name": "Nombre de passages",
+          "description": "Nombre maximum de passages renvoyés."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "Arrêt Palm Bus introuvable."
+    },
+    "not_a_stop": {
+      "message": "Cette entrée est la carte des bus, pas un arrêt."
+    },
+    "entry_not_loaded": {
+      "message": "Cet arrêt n'est pas chargé pour le moment."
+    }
   }
 }

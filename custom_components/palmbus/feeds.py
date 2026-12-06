@@ -1,0 +1,52 @@
+"""Téléchargement mutualisé des flux GTFS-RT.
+
+Chaque arrêt suivi (et la carte des bus) a son propre coordinateur, mais tous
+lisent les mêmes flux. Ce cache évite de télécharger plusieurs fois le même
+flux à quelques secondes d'intervalle : une requête en cours est partagée, et
+le résultat est réutilisé pendant ``FEED_CACHE_TTL``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+import time
+
+from google.transit import gtfs_realtime_pb2
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .const import DOMAIN
+
+FEED_CACHE_TTL = 10.0
+FETCH_TIMEOUT = 20
+
+_DATA_KEY = f"{DOMAIN}_feeds"
+
+
+@dataclass
+class _FeedCache:
+    feeds: dict[str, tuple[float, gtfs_realtime_pb2.FeedMessage]] = field(default_factory=dict)
+    locks: dict[str, asyncio.Lock] = field(default_factory=dict)
+
+
+async def async_get_feed(hass: HomeAssistant, url: str) -> gtfs_realtime_pb2.FeedMessage:
+    """Renvoie le flux ``url``, depuis le cache s'il est récent.
+
+    Le message renvoyé est partagé : il ne doit pas être modifié.
+    """
+    cache: _FeedCache = hass.data.setdefault(_DATA_KEY, _FeedCache())
+    lock = cache.locks.setdefault(url, asyncio.Lock())
+    async with lock:
+        cached = cache.feeds.get(url)
+        if cached is not None and time.monotonic() - cached[0] < FEED_CACHE_TTL:
+            return cached[1]
+        session = async_get_clientsession(hass)
+        async with session.get(url, timeout=FETCH_TIMEOUT) as resp:
+            resp.raise_for_status()
+            content = await resp.read()
+        feed = gtfs_realtime_pb2.FeedMessage()
+        feed.ParseFromString(content)
+        cache.feeds[url] = (time.monotonic(), feed)
+        return feed

@@ -204,3 +204,42 @@ async def test_public_lines_geojson(hass: HomeAssistant, mock_feeds, hass_client
     # Le plan complet (avec les arrêts) reste réservé aux utilisateurs connectés.
     resp = await client.get("/api/palmbus/reseau")
     assert resp.status == 401
+
+
+async def test_feeds_are_shared(hass: HomeAssistant, aioclient_mock) -> None:
+    """Deux lectures rapprochées du même flux ne font qu'un seul téléchargement."""
+    from custom_components.palmbus.feeds import async_get_feed
+
+    aioclient_mock.get(GTFS_RT_ALERTS_URL, content=empty_feed())
+    first = await async_get_feed(hass, GTFS_RT_ALERTS_URL)
+    second = await async_get_feed(hass, GTFS_RT_ALERTS_URL)
+    assert first is second
+    assert aioclient_mock.call_count == 1
+
+
+async def test_get_departures_action(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    """L'action renvoie les prochains passages de l'arrêt."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    freezer.move_to(NOW)
+    entry = _stop_entry()
+    await _setup(hass, entry)
+    response = await hass.services.async_call(
+        DOMAIN,
+        "get_departures",
+        {"config_entry_id": entry.entry_id, "limit": 2},
+        blocking=True,
+        return_response=True,
+    )
+    assert response["arret"]
+    assert 1 <= len(response["passages"]) <= 2
+    assert {"ligne", "direction", "horaire_estime", "dans_minutes"} <= set(response["passages"][0])
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            "get_departures",
+            {"config_entry_id": "inconnu"},
+            blocking=True,
+            return_response=True,
+        )
