@@ -83,6 +83,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     "temps_reel": dep.realtime,
                     "retard_minutes": dep.delay_minutes,
                     "bus": dep.vehicle,
+                    **(
+                        {"arret": dep.stop_name, "distance_m": dep.stop_distance}
+                        if dep.stop_name is not None
+                        else {}
+                    ),
                 }
             )
             if len(departures) >= call.data[ATTR_LIMIT]:

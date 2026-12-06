@@ -28,7 +28,8 @@
         "description": "What do you want to add?",
         "menu_options": {
           "search": "Follow a stop (next departures)",
-          "vehicles": "Live buses on the map"
+          "vehicles": "Live buses on the map",
+          "nearby": "Stops around me (follows my position)"
         }
       },
       "vehicles": {
@@ -36,6 +37,19 @@
         "description": "Every running bus will appear on the Home Assistant map (badge in its line colour). Choose the lines to show (leave empty for all).",
         "data": {
           "line_filter": "Lines to show"
+        }
+      },
+      "nearby": {
+        "title": "Stops around me",
+        "description": "Shows the next departures at the stops close to a person or tracked device. The list updates when the position changes.",
+        "data": {
+          "tracked_entity": "Person or device to follow",
+          "radius": "Search radius",
+          "max_stops": "Number of stops to follow"
+        },
+        "data_description": {
+          "radius": "Maximum straight-line distance to the stop.",
+          "max_stops": "The closest stops are kept (both platforms of a stop count as one)."
         }
       }
     },
@@ -56,7 +70,9 @@
         "title": "Palm Bus settings",
         "data": {
           "line_filter": "Lines to track",
-          "max_departures": "Number of upcoming departures"
+          "max_departures": "Number of upcoming departures",
+          "radius": "Search radius",
+          "max_stops": "Number of stops to follow"
         }
       }
     }
@@ -74,6 +90,9 @@
       },
       "line_next_departure": {
         "name": "Line {line} next departure"
+      },
+      "nearest_stop": {
+        "name": "Nearest stop"
       }
     }
   },

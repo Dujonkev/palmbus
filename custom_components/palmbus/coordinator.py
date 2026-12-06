@@ -44,6 +44,9 @@ class Departure:
     vehicle: str | None = None
     vehicle_lat: float | None = None
     vehicle_lon: float | None = None
+    # Mode « arrêts autour de moi » : arrêt de passage et sa distance (m).
+    stop_name: str | None = None
+    stop_distance: int | None = None
 
 
 @dataclass
@@ -76,6 +79,9 @@ class PalmBusData:
     all_departures: list[Departure] = field(default_factory=list)
     alerts: list[Alert] = field(default_factory=list)
     realtime_available: bool = True
+    # Mode « arrêts autour de moi » : arrêts retenus (nom, distance, ids).
+    nearby_stops: list[dict] = field(default_factory=list)
+    position_known: bool = True
 
 
 @dataclass
@@ -220,9 +226,10 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
         )
 
     def _parse_realtime(
-        self, feed: gtfs_realtime_pb2.FeedMessage
+        self, feed: gtfs_realtime_pb2.FeedMessage, stop_id: str | None = None
     ) -> dict[str, tuple[str, _RealtimeTrip]]:
         """trip_id -> (route_id, infos temps réel pour l'arrêt suivi)."""
+        stop_id = stop_id or self.stop_id
         trips: dict[str, tuple[str, _RealtimeTrip]] = {}
         for entity in feed.entity:
             if not entity.HasField("trip_update"):
@@ -236,7 +243,7 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
             for stu in trip_update.stop_time_update:
                 sequence = stu.stop_sequence if stu.HasField("stop_sequence") else None
                 delay = _stu_delay(stu)
-                if stu.stop_id == self.stop_id and info.estimated is None and not info.skipped:
+                if stu.stop_id == stop_id and info.estimated is None and not info.skipped:
                     if stu.schedule_relationship == stu.SKIPPED:
                         info.skipped = True
                         continue
@@ -252,10 +259,11 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
         feed: gtfs_realtime_pb2.FeedMessage | None,
         stop_times: list[StopTime],
         vehicles: dict[str, VehicleRef] | None = None,
+        stop_id: str | None = None,
     ) -> list[Departure]:
         now = datetime.now(UTC)
         past_cutoff = now - DEPARTURE_PAST_TOLERANCE
-        realtime = self._parse_realtime(feed) if feed is not None else {}
+        realtime = self._parse_realtime(feed, stop_id) if feed is not None else {}
         departures: list[Departure] = []
         handled: set[str] = set()
 
@@ -264,7 +272,7 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
 
         # 1) Horaires théoriques, corrigés par le temps réel quand il existe.
         for stop_time, scheduled in self.static_data.scheduled_departures(
-            self.stop_id, now - LATE_BUS_WINDOW, now + SCHEDULE_HORIZON
+            stop_id or self.stop_id, now - LATE_BUS_WINDOW, now + SCHEDULE_HORIZON
         ):
             trip_id = stop_time.trip_id
             if trip_id in handled:
@@ -364,7 +372,17 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
         departures.sort(key=lambda dep: dep.estimated)
         return departures[:MAX_KEPT_DEPARTURES]
 
-    def _extract_alerts(self, feed: gtfs_realtime_pb2.FeedMessage) -> list[Alert]:
+    def _extract_alerts(
+        self,
+        feed: gtfs_realtime_pb2.FeedMessage,
+        stop_ids: set[str] | None = None,
+        route_ids: set[str] | None = None,
+    ) -> list[Alert]:
+        """Perturbations de l'arrêt (ou des arrêts) et des lignes suivies.
+
+        `route_ids` restreint aux lignes qui desservent les arrêts concernés.
+        """
+        stop_ids = stop_ids or {self.stop_id}
         alerts: list[Alert] = []
         for entity in feed.entity:
             if not entity.HasField("alert"):
@@ -374,10 +392,12 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
             concerned_route: str | None = None
             concerns_stop = False
             for informed in alert.informed_entity:
-                if informed.stop_id and informed.stop_id == self.stop_id:
+                if informed.stop_id and informed.stop_id in stop_ids:
                     concerns_stop = True
                 if informed.route_id:
                     if self.line_filter and informed.route_id not in self.line_filter:
+                        continue
+                    if route_ids is not None and informed.route_id not in route_ids:
                         continue
                     concerned_route = informed.route_id
 

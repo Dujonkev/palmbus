@@ -28,7 +28,8 @@
         "description": "Que voulez-vous ajouter ?",
         "menu_options": {
           "search": "Suivre un arrêt (prochains passages)",
-          "vehicles": "Bus en temps réel sur la carte"
+          "vehicles": "Bus en temps réel sur la carte",
+          "nearby": "Arrêts autour de moi (suit ma position)"
         }
       },
       "vehicles": {
@@ -36,6 +37,19 @@
         "description": "Chaque bus en circulation apparaîtra sur la carte de Home Assistant (pastille à la couleur de sa ligne). Choisissez les lignes à afficher (laissez vide pour toutes).",
         "data": {
           "line_filter": "Lignes à afficher"
+        }
+      },
+      "nearby": {
+        "title": "Arrêts autour de moi",
+        "description": "Affiche les prochains passages aux arrêts proches d'une personne ou d'un appareil suivi. La liste se met à jour quand la position change.",
+        "data": {
+          "tracked_entity": "Personne ou appareil à suivre",
+          "radius": "Rayon de recherche",
+          "max_stops": "Nombre d'arrêts suivis"
+        },
+        "data_description": {
+          "radius": "Distance à vol d'oiseau maximale jusqu'à l'arrêt.",
+          "max_stops": "Les arrêts les plus proches sont retenus (les quais d'un même arrêt comptent pour un)."
         }
       }
     },
@@ -56,7 +70,9 @@
         "title": "Paramètres Palm Bus",
         "data": {
           "line_filter": "Lignes à suivre",
-          "max_departures": "Nombre de prochains passages"
+          "max_departures": "Nombre de prochains passages",
+          "radius": "Rayon de recherche",
+          "max_stops": "Nombre d'arrêts suivis"
         }
       }
     }
@@ -74,6 +90,9 @@
       },
       "line_next_departure": {
         "name": "Prochain passage ligne {line}"
+      },
+      "nearest_stop": {
+        "name": "Arrêt le plus proche"
       }
     }
   },

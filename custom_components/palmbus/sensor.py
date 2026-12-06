@@ -24,15 +24,19 @@ from .const import (
     ATTR_HEADSIGN,
     ATTR_LINE,
     ATTR_LINES,
+    ATTR_NEARBY_STOPS,
     ATTR_NEXT_DEPARTURES,
     ATTR_REALTIME,
     ATTR_ROUTE_COLOR,
     ATTR_SCHEDULED_TIME,
+    ATTR_STOP_DISTANCE,
     ATTR_STOP_NAME,
     CONF_AVAILABLE_LINES,
     CONF_LINE_FILTER,
+    CONF_MODE,
     DOMAIN,
     MANUFACTURER,
+    MODE_NEARBY,
 )
 from .coordinator import Departure, PalmBusCoordinator
 
@@ -57,6 +61,8 @@ async def async_setup_entry(
         PalmBusMinutesSensor(coordinator, entry),
         PalmBusAlertsSensor(coordinator, entry),
     ]
+    if entry.data.get(CONF_MODE) == MODE_NEARBY:
+        entities.append(PalmBusNearbyStopsSensor(coordinator, entry))
     lines = _tracked_lines(entry)
     entities.extend(
         PalmBusLineSensor(coordinator, entry, route_id, short_name)
@@ -89,7 +95,11 @@ def _tracked_lines(entry: PalmBusConfigEntry) -> list[tuple[str, str]]:
 def _device_info(coordinator: PalmBusCoordinator) -> DeviceInfo:
     return DeviceInfo(
         identifiers={(DOMAIN, coordinator.stop_id)},
-        name=f"Palm Bus – {coordinator.stop_name}",
+        name=(
+            coordinator.stop_name
+            if coordinator.stop_id.startswith("nearby_")
+            else f"Palm Bus – {coordinator.stop_name}"
+        ),
         manufacturer=MANUFACTURER,
         entry_type=DeviceEntryType.SERVICE,
         configuration_url="https://palmdeplacements.fr/",
@@ -111,6 +121,9 @@ def _departure_attrs(dep: Departure, *, with_line: bool = True) -> dict[str, Any
             ATTR_BUS: dep.vehicle,
         }
     )
+    if dep.stop_name is not None:
+        attrs[ATTR_STOP_NAME] = dep.stop_name
+        attrs[ATTR_STOP_DISTANCE] = dep.stop_distance
     return attrs
 
 
@@ -286,4 +299,32 @@ class PalmBusAlertsSensor(_PalmBusSensor):
                 }
                 for alert in alerts
             ],
+        }
+
+
+class PalmBusNearbyStopsSensor(_PalmBusSensor):
+    """Arrêt le plus proche de la position suivie (et liste des arrêts retenus)."""
+
+    _attr_translation_key = "nearest_stop"
+
+    def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry) -> None:
+        super().__init__(coordinator, entry, "nearest_stop")
+
+    @property
+    def native_value(self) -> str | None:
+        data = self.coordinator.data
+        if not data or not data.nearby_stops:
+            return None
+        return data.nearby_stops[0]["nom"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        stops = data.nearby_stops if data else []
+        return {
+            ATTR_STOP_DISTANCE: stops[0]["distance_m"] if stops else None,
+            ATTR_NEARBY_STOPS: [
+                {"nom": s["nom"], "distance_m": s["distance_m"]} for s in stops
+            ],
+            "position_connue": bool(data and data.position_known),
         }

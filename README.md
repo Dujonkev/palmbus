@@ -91,6 +91,19 @@ prochains_passages:
     dans_minutes: 18
 ```
 
+## 📍 Arrêts autour de moi
+
+**Ajouter l'intégration → Arrêts autour de moi** : choisis une personne (ou un traceur),
+un rayon (400 m par défaut) et le nombre d'arrêts à suivre. L'intégration retient les
+arrêts les plus proches de cette position (les deux quais d'un arrêt comptent pour un)
+et fusionne leurs prochains passages, temps réel compris. Tout se recalcule dès que la
+position bouge de plus de 50 m.
+
+Entités créées : **Prochain passage**, **Prochain bus dans**, **Perturbations** et
+**Arrêt le plus proche** (avec la distance et la liste des arrêts retenus). Chaque
+passage indique son arrêt (`nom_arret`) et sa distance (`distance_arret_m`) ;
+l'action `palmbus.get_departures` les renvoie aussi (`arret`, `distance_m`).
+
 ## 🚌 Bus en temps réel sur la carte
 
 1. **Paramètres → Appareils et services → Ajouter une intégration → Palm Bus**.
@@ -251,6 +264,12 @@ Pour publier une version : mettre à jour `version` dans `manifest.json`, puis p
 Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
 
 ## 📝 Nouveautés
+
+### 1.6.0
+
+- Nouveau mode **Arrêts autour de moi** : prochains passages aux arrêts proches d'une
+  personne ou d'un traceur, recalculés quand elle se déplace.
+- Blueprint « Prévenir quand le bus approche » et carte de tableau de bord prête à l'emploi.
 
 ### 1.5.1
 

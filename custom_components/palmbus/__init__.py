@@ -23,13 +23,20 @@ from .const import (
     CONF_MODE,
     CONF_STOP_ID,
     CONF_STOP_NAME,
+    CONF_MAX_STOPS,
+    CONF_RADIUS,
+    CONF_TRACKED_ENTITY,
     DEFAULT_MAX_DEPARTURES,
+    DEFAULT_MAX_STOPS,
+    DEFAULT_RADIUS,
     DOMAIN,
+    MODE_NEARBY,
     MODE_VEHICLES,
 )
 from .coordinator import PalmBusCoordinator
 from .frontend import async_register_frontend
 from .gtfs_static import async_get_static_data
+from .nearby import PalmBusNearbyCoordinator
 from .services import async_setup_services
 from .vehicles import PalmBusVehiclesCoordinator
 
@@ -78,6 +85,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: PalmBusConfigEntry) -> b
         entry.runtime_data = vehicles
         entry.async_on_unload(entry.add_update_listener(_async_update_listener))
         await hass.config_entries.async_forward_entry_setups(entry, VEHICLE_PLATFORMS)
+        return True
+
+    if entry.data.get(CONF_MODE) == MODE_NEARBY:
+        nearby = PalmBusNearbyCoordinator(
+            hass,
+            static_data,
+            config_entry=entry,
+            tracked_entity=entry.data[CONF_TRACKED_ENTITY],
+            radius=entry.options.get(CONF_RADIUS, DEFAULT_RADIUS),
+            max_stops=entry.options.get(CONF_MAX_STOPS, DEFAULT_MAX_STOPS),
+            max_departures=entry.options.get(CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES),
+        )
+        await nearby.async_config_entry_first_refresh()
+        nearby.async_start_tracking()
+        entry.runtime_data = nearby
+        entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         return True
 
     coordinator = PalmBusCoordinator(

@@ -85,3 +85,16 @@ ATTR_BEARING = "cap"
 ATTR_STATUS = "statut"
 ATTR_STOP = "arret"
 ATTR_LAST_REPORT = "derniere_position"
+
+# --- Arrêts autour de moi ------------------------------------------------------
+MODE_NEARBY = "nearby"
+CONF_TRACKED_ENTITY = "tracked_entity"
+CONF_RADIUS = "radius"
+CONF_MAX_STOPS = "max_stops"
+DEFAULT_RADIUS = 400
+MIN_RADIUS = 100
+MAX_RADIUS = 2000
+DEFAULT_MAX_STOPS = 2
+MAX_MAX_STOPS = 5
+ATTR_STOP_DISTANCE = "distance_arret_m"
+ATTR_NEARBY_STOPS = "arrets_proches"

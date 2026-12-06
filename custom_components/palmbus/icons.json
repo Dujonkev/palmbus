@@ -15,6 +15,9 @@
         "state": {
           "0": "mdi:check-circle-outline"
         }
+      },
+      "nearest_stop": {
+        "default": "mdi:map-marker-radius"
       }
     }
   },

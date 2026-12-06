@@ -10,6 +10,11 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigEntry, OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -20,13 +25,22 @@ from .const import (
     CONF_AVAILABLE_LINES,
     CONF_LINE_FILTER,
     CONF_MAX_DEPARTURES,
+    CONF_MAX_STOPS,
     CONF_MODE,
+    CONF_RADIUS,
     CONF_STOP_ID,
     CONF_STOP_NAME,
+    CONF_TRACKED_ENTITY,
     DEFAULT_MAX_DEPARTURES,
+    DEFAULT_MAX_STOPS,
+    DEFAULT_RADIUS,
     DOMAIN,
     MAX_MAX_DEPARTURES,
+    MAX_MAX_STOPS,
+    MAX_RADIUS,
     MIN_MAX_DEPARTURES,
+    MIN_RADIUS,
+    MODE_NEARBY,
     MODE_VEHICLES,
     VEHICLES_UNIQUE_ID,
 )
@@ -68,7 +82,46 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> Any:
         """Choix : suivre un arrêt, ou afficher les bus sur la carte."""
-        return self.async_show_menu(step_id="user", menu_options=["search", "vehicles"])
+        return self.async_show_menu(
+            step_id="user", menu_options=["search", "nearby", "vehicles"]
+        )
+
+    async def async_step_nearby(
+        self, user_input: dict[str, Any] | None = None
+    ) -> Any:
+        """Prochains passages aux arrêts proches d'une personne ou d'un traceur."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            entity_id = user_input[CONF_TRACKED_ENTITY]
+            await self.async_set_unique_id(f"nearby_{entity_id}")
+            self._abort_if_unique_id_configured()
+            error = await self._async_ensure_static_data()
+            if error:
+                errors["base"] = error
+            else:
+                state = self.hass.states.get(entity_id)
+                name = state.name if state else entity_id
+                return self.async_create_entry(
+                    title=f"Palm Bus autour de {name}",
+                    data={CONF_MODE: MODE_NEARBY, CONF_TRACKED_ENTITY: entity_id},
+                    options={
+                        CONF_RADIUS: int(user_input[CONF_RADIUS]),
+                        CONF_MAX_STOPS: int(user_input[CONF_MAX_STOPS]),
+                        CONF_MAX_DEPARTURES: DEFAULT_MAX_DEPARTURES,
+                    },
+                )
+        return self.async_show_form(
+            step_id="nearby",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_TRACKED_ENTITY): EntitySelector(
+                        EntitySelectorConfig(domain=["person", "device_tracker", "zone"])
+                    ),
+                    **_nearby_schema(DEFAULT_RADIUS, DEFAULT_MAX_STOPS),
+                }
+            ),
+            errors=errors,
+        )
 
     async def async_step_vehicles(
         self, user_input: dict[str, Any] | None = None
@@ -254,6 +307,7 @@ class PalmBusOptionsFlow(OptionsFlow):
         available_lines = self._config_entry.data.get(CONF_AVAILABLE_LINES, [])
 
         is_vehicles = self._config_entry.data.get(CONF_MODE) == MODE_VEHICLES
+        is_nearby = self._config_entry.data.get(CONF_MODE) == MODE_NEARBY
 
         if user_input is not None:
             selected_lines = user_input.get(CONF_LINE_FILTER) or []
@@ -265,6 +319,16 @@ class PalmBusOptionsFlow(OptionsFlow):
             )
             if is_vehicles:
                 return self.async_create_entry(data={CONF_LINE_FILTER: line_filter})
+            if is_nearby:
+                return self.async_create_entry(
+                    data={
+                        CONF_RADIUS: int(user_input[CONF_RADIUS]),
+                        CONF_MAX_STOPS: int(user_input[CONF_MAX_STOPS]),
+                        CONF_MAX_DEPARTURES: user_input.get(
+                            CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES
+                        ),
+                    }
+                )
             return self.async_create_entry(
                 data={
                     CONF_LINE_FILTER: line_filter,
@@ -297,9 +361,34 @@ class PalmBusOptionsFlow(OptionsFlow):
                     mode=SelectSelectorMode.LIST,
                 )
             )
+        if is_nearby:
+            schema_dict.update(
+                _nearby_schema(
+                    self._config_entry.options.get(CONF_RADIUS, DEFAULT_RADIUS),
+                    self._config_entry.options.get(CONF_MAX_STOPS, DEFAULT_MAX_STOPS),
+                )
+            )
         if not is_vehicles:
             schema_dict[vol.Optional(CONF_MAX_DEPARTURES, default=current_max)] = vol.All(
                 vol.Coerce(int), vol.Range(min=MIN_MAX_DEPARTURES, max=MAX_MAX_DEPARTURES)
             )
 
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_dict))
+
+
+def _nearby_schema(radius: int, max_stops: int) -> dict[Any, Any]:
+    """Rayon de recherche et nombre d'arrêts suivis (mode « autour de moi »)."""
+    return {
+        vol.Required(CONF_RADIUS, default=radius): NumberSelector(
+            NumberSelectorConfig(
+                min=MIN_RADIUS,
+                max=MAX_RADIUS,
+                step=50,
+                unit_of_measurement="m",
+                mode=NumberSelectorMode.SLIDER,
+            )
+        ),
+        vol.Required(CONF_MAX_STOPS, default=max_stops): NumberSelector(
+            NumberSelectorConfig(min=1, max=MAX_MAX_STOPS, step=1, mode=NumberSelectorMode.BOX)
+        ),
+    }
