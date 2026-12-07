@@ -22,6 +22,7 @@ import logging
 import os
 import time
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
@@ -113,6 +114,9 @@ class GtfsStaticData:
     _stop_times_cache: dict[str, list[StopTime]] = field(default_factory=dict, repr=False)
     _network_cache: dict | None = field(default=None, repr=False)
     _network_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    # Regroupement des lectures de stop_times.txt (voir async_load_stop_times_many).
+    _st_pending: set[str] = field(default_factory=set, repr=False)
+    _st_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     # -- Chargement -----------------------------------------------------
 
@@ -319,18 +323,47 @@ class GtfsStaticData:
 
     async def async_load_stop_times(self, stop_id: str) -> list[StopTime]:
         """Horaires théoriques d'un arrêt, extraits une seule fois de stop_times.txt."""
-        if stop_id not in self._stop_times_cache:
-            loop = asyncio.get_running_loop()
-            stop_times = await loop.run_in_executor(
-                None, self._stop_times_for_stop_sync, self._zip_path, stop_id
-            )
-            self._stop_times_cache[stop_id] = stop_times
-            self._trip_ids_cache[stop_id] = {st.trip_id for st in stop_times}
+        await self.async_load_stop_times_many([stop_id])
         return self._stop_times_cache[stop_id]
+
+    async def async_load_stop_times_many(self, stop_ids: Iterable[str]) -> None:
+        """Extrait les horaires de plusieurs arrêts en une seule lecture du fichier.
+
+        stop_times.txt est de loin le plus gros fichier du GTFS : le parcourir
+        une fois par arrêt prenait plus d'une minute au démarrage de Home
+        Assistant sur une petite machine, avec plusieurs arrêts configurés et le
+        mode « autour de moi ». Une seule lecture tourne à la fois ; les arrêts
+        demandés pendant ce temps sont regroupés dans la lecture suivante.
+        """
+        wanted = set(stop_ids)
+        while missing := wanted - self._stop_times_cache.keys():
+            self._st_pending |= missing
+            async with self._st_lock:
+                missing = wanted - self._stop_times_cache.keys()
+                if not missing:
+                    break
+                batch = frozenset(self._st_pending | missing)
+                self._st_pending = set()
+                loop = asyncio.get_running_loop()
+                found = await loop.run_in_executor(
+                    None, self._stop_times_for_stops_sync, self._zip_path, batch
+                )
+                for stop_id in batch:
+                    stop_times = found.get(stop_id, [])
+                    self._stop_times_cache[stop_id] = stop_times
+                    self._trip_ids_cache[stop_id] = {st.trip_id for st in stop_times}
 
     @staticmethod
     def _stop_times_for_stop_sync(zip_path: str, stop_id: str) -> list[StopTime]:
-        stop_times: list[StopTime] = []
+        return GtfsStaticData._stop_times_for_stops_sync(zip_path, frozenset({stop_id})).get(
+            stop_id, []
+        )
+
+    @staticmethod
+    def _stop_times_for_stops_sync(
+        zip_path: str, stop_ids: frozenset[str]
+    ) -> dict[str, list[StopTime]]:
+        result: dict[str, list[StopTime]] = {}
         with zipfile.ZipFile(zip_path) as archive:
             with archive.open("stop_times.txt") as raw:
                 reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
@@ -339,12 +372,12 @@ class GtfsStaticData:
                     stop_idx = header.index("stop_id")
                     trip_idx = header.index("trip_id")
                 except ValueError:
-                    return stop_times
+                    return result
                 dep_idx = header.index("departure_time") if "departure_time" in header else -1
                 arr_idx = header.index("arrival_time") if "arrival_time" in header else -1
                 seq_idx = header.index("stop_sequence") if "stop_sequence" in header else -1
                 for row in reader:
-                    if len(row) <= stop_idx or row[stop_idx] != stop_id:
+                    if len(row) <= stop_idx or row[stop_idx] not in stop_ids:
                         continue
                     seconds = None
                     for idx in (dep_idx, arr_idx):
@@ -363,8 +396,10 @@ class GtfsStaticData:
                         # garde pour la liste des lignes, avec un horaire nul
                         # qui sera ignoré par scheduled_departures().
                         seconds = -1
-                    stop_times.append(StopTime(row[trip_idx], seconds, sequence))
-        return stop_times
+                    result.setdefault(row[stop_idx], []).append(
+                        StopTime(row[trip_idx], seconds, sequence)
+                    )
+        return result
 
     def cached_stop_times(self, stop_id: str) -> list[StopTime]:
         """Horaires déjà extraits pour cet arrêt (liste vide sinon)."""

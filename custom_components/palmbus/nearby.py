@@ -173,6 +173,10 @@ class PalmBusNearbyCoordinator(PalmBusCoordinator):
 
         by_trip: dict[str, Departure] = {}
         try:
+            # Une seule lecture de stop_times.txt pour tous les arrêts proches.
+            await self.static_data.async_load_stop_times_many(
+                stop_id for stop in stops for stop_id in stop.stop_ids
+            )
             for stop in stops:
                 for stop_id in stop.stop_ids:
                     stop_times = await self.static_data.async_load_stop_times(stop_id)

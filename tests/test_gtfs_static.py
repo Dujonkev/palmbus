@@ -124,3 +124,38 @@ async def test_network_geojson_from_shapes(tmp_path) -> None:
     assert coords["2"] == [[7.02, 43.553], [7.015, 43.552], [6.98, 43.55]]
     # La ligne 21 n'a pas de shape : repli sur ses arrêts.
     assert coords["21"] == [[6.98, 43.55], [7.01, 43.551]]
+
+
+async def test_stop_times_read_once_for_several_stops(gtfs_zip_path: str, monkeypatch) -> None:
+    """Plusieurs arrêts demandés en même temps : une seule lecture de stop_times.txt."""
+    import asyncio
+
+    data = await _load(gtfs_zip_path)
+    scans: list[frozenset[str]] = []
+    real_scan = GtfsStaticData._stop_times_for_stops_sync
+
+    def _counting_scan(zip_path: str, stop_ids: frozenset[str]):
+        scans.append(stop_ids)
+        return real_scan(zip_path, stop_ids)
+
+    monkeypatch.setattr(GtfsStaticData, "_stop_times_for_stops_sync", staticmethod(_counting_scan))
+
+    await data.async_load_stop_times_many(["S1", "S2"])
+    assert scans == [frozenset({"S1", "S2"})]
+    assert data.cached_stop_times("S1")
+
+    # Demandes simultanées : la première lit, les suivantes sont regroupées.
+    scans.clear()
+    await asyncio.gather(
+        data.async_load_stop_times("S0"),
+        data.async_load_stop_times("S0"),
+        data.async_load_stop_times("INCONNU"),
+    )
+    assert len(scans) <= 2
+    assert set().union(*scans) == {"S0", "INCONNU"}
+    assert data.cached_stop_times("INCONNU") == []
+
+    # Déjà en cache : aucune lecture.
+    scans.clear()
+    await data.async_load_stop_times("S1")
+    assert scans == []
