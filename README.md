@@ -54,6 +54,8 @@ Chaque arrêt configuré crée les capteurs suivants :
 | `sensor.<arret>_prochain_bus_dans` | Minutes avant le prochain bus (0 = à l'approche) |
 | `sensor.<arret>_prochain_passage_ligne_<n>` | Prochain passage d'une ligne donnée (un capteur par ligne suivie) |
 | `sensor.<arret>_perturbations` | Nombre de perturbations en cours sur les lignes de cet arrêt |
+| `sensor.<arret>_partir_dans` | Minutes avant de partir pour attraper le prochain bus atteignable (tient compte du **temps de marche** réglé dans les options) |
+| `event.<arret>_nouvelle_perturbation` | Se déclenche à chaque **nouvelle** perturbation (ligne, titre, description) : idéal pour une notification |
 
 La liste des lignes suivies (et donc des capteurs par ligne) se modifie dans les **options** de l'arrêt ; les capteurs des lignes retirées sont supprimés automatiquement.
 
@@ -264,6 +266,11 @@ Pour publier une version : mettre à jour `version` dans `manifest.json`, puis p
 Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
 
 ## 📝 Nouveautés
+
+### 1.7.0
+
+- **Capteur « Partir dans »** : réglez votre temps de marche jusqu'à l'arrêt (Configurer) ; le capteur indique quand partir et ignore les bus impossibles à attraper.
+- **Événement « Nouvelle perturbation »** : une notification dès qu'une perturbation apparaît, sans être prévenu en double.
 
 ### 1.6.0
 

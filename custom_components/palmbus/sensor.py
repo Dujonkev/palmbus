@@ -34,6 +34,8 @@ from .const import (
     CONF_AVAILABLE_LINES,
     CONF_LINE_FILTER,
     CONF_MODE,
+    CONF_WALK_MINUTES,
+    DEFAULT_WALK_MINUTES,
     DOMAIN,
     MANUFACTURER,
     MODE_NEARBY,
@@ -63,6 +65,8 @@ async def async_setup_entry(
     ]
     if entry.data.get(CONF_MODE) == MODE_NEARBY:
         entities.append(PalmBusNearbyStopsSensor(coordinator, entry))
+    else:
+        entities.append(PalmBusLeaveInSensor(coordinator, entry))
     lines = _tracked_lines(entry)
     entities.extend(
         PalmBusLineSensor(coordinator, entry, route_id, short_name)
@@ -223,6 +227,49 @@ class PalmBusMinutesSensor(_PalmBusSensor):
             ATTR_HEADSIGN: first.headsign,
             ATTR_REALTIME: first.realtime,
             ATTR_BUS: first.vehicle,
+        }
+
+
+class PalmBusLeaveInSensor(_PalmBusSensor):
+    """Minutes avant de devoir partir pour attraper le prochain bus atteignable.
+
+    Tient compte du temps de marche jusqu'à l'arrêt (option) : un bus qui passe
+    avant qu'on puisse arriver est ignoré.
+    """
+
+    _attr_translation_key = "leave_in"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry) -> None:
+        super().__init__(coordinator, entry, "leave_in")
+        self._walk = int(entry.options.get(CONF_WALK_MINUTES, DEFAULT_WALK_MINUTES))
+
+    @property
+    def _target(self) -> Departure | None:
+        for dep in self._departures:
+            if _minutes_until(dep.estimated) >= self._walk:
+                return dep
+        return None
+
+    @property
+    def native_value(self) -> int | None:
+        dep = self._target
+        return _minutes_until(dep.estimated) - self._walk if dep else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        dep = self._target
+        attrs: dict[str, Any] = {"temps_de_marche_minutes": self._walk}
+        if dep is None:
+            return attrs
+        return {
+            **attrs,
+            ATTR_LINE: dep.line,
+            ATTR_HEADSIGN: dep.headsign,
+            ATTR_ESTIMATED_TIME: dep.estimated.isoformat(),
+            ATTR_REALTIME: dep.realtime,
         }
 
 

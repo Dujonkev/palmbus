@@ -158,7 +158,7 @@ async def test_options_flow_stop(hass: HomeAssistant) -> None:
             result["flow_id"], {"line_filter": ["R2"], "max_departures": 2}
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {"line_filter": ["R2"], "max_departures": 2}
+    assert entry.options == {"line_filter": ["R2"], "max_departures": 2, "walk_minutes": 0}
 
 
 async def test_options_flow_vehicles(hass: HomeAssistant) -> None:

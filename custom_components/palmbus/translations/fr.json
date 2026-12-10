@@ -72,7 +72,11 @@
           "line_filter": "Lignes à suivre",
           "max_departures": "Nombre de prochains passages",
           "radius": "Rayon de recherche",
-          "max_stops": "Nombre d'arrêts suivis"
+          "max_stops": "Nombre d'arrêts suivis",
+          "walk_minutes": "Temps de marche jusqu'à l'arrêt"
+        },
+        "data_description": {
+          "walk_minutes": "Utilisé par le capteur « Partir dans » : les bus qui passent avant ton arrivée sont ignorés."
         }
       }
     }
@@ -93,6 +97,21 @@
       },
       "nearest_stop": {
         "name": "Arrêt le plus proche"
+      },
+      "leave_in": {
+        "name": "Partir dans"
+      }
+    },
+    "event": {
+      "new_alert": {
+        "name": "Nouvelle perturbation",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "nouvelle_perturbation": "Nouvelle perturbation"
+            }
+          }
+        }
       }
     }
   },

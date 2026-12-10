@@ -18,6 +18,14 @@
       },
       "nearest_stop": {
         "default": "mdi:map-marker-radius"
+      },
+      "leave_in": {
+        "default": "mdi:walk"
+      }
+    },
+    "event": {
+      "new_alert": {
+        "default": "mdi:alert-decagram"
       }
     }
   },

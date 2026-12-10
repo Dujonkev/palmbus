@@ -32,6 +32,8 @@ CONF_STOP_ID = "stop_id"
 CONF_STOP_NAME = "stop_name"
 CONF_LINE_FILTER = "line_filter"
 CONF_MAX_DEPARTURES = "max_departures"
+CONF_WALK_MINUTES = "walk_minutes"
+DEFAULT_WALK_MINUTES = 0
 CONF_AVAILABLE_LINES = "available_lines"
 
 DEFAULT_MAX_DEPARTURES = 5

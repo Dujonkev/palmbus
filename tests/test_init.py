@@ -243,3 +243,64 @@ async def test_get_departures_action(hass: HomeAssistant, mock_feeds, freezer) -
             blocking=True,
             return_response=True,
         )
+
+
+def _alert_feed(route_id: str, header: str) -> bytes:
+    from google.transit import gtfs_realtime_pb2
+
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.header.gtfs_realtime_version = "2.0"
+    entity = feed.entity.add()
+    entity.id = "a1"
+    entity.alert.informed_entity.add().route_id = route_id
+    entity.alert.header_text.translation.add(text=header, language="fr")
+    return feed.SerializeToString()
+
+
+async def test_leave_in_uses_walking_time(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    freezer.move_to(NOW)
+    entry = _stop_entry({"line_filter": None, "max_departures": 5, "walk_minutes": 5})
+    await _setup(hass, entry)
+    leave = hass.states.get(_entity_id(hass, f"{entry.entry_id}_leave_in"))
+    # Bus dans 8 min, 5 min de marche → partir dans 3 min.
+    assert leave.state == "3"
+    assert leave.attributes["ligne"] == "2"
+    assert leave.attributes["temps_de_marche_minutes"] == 5
+
+
+async def test_leave_in_skips_unreachable_bus(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    freezer.move_to(NOW)
+    entry = _stop_entry({"line_filter": None, "max_departures": 5, "walk_minutes": 10})
+    await _setup(hass, entry)
+    leave = hass.states.get(_entity_id(hass, f"{entry.entry_id}_leave_in"))
+    # Le bus de 8 min est impossible à attraper : on vise le suivant.
+    assert leave.state != "unknown"
+    assert int(leave.state) >= 0
+    assert leave.attributes["horaire_estime"] != "2026-11-25T07:08:00+00:00"
+
+
+async def test_new_alert_event(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    freezer.move_to(NOW)
+    entry = _stop_entry()
+    await _setup(hass, entry)
+    event_id = er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_new_alert")
+    assert event_id
+    assert hass.states.get(event_id).state == "unknown"
+
+    mock_feeds.clear_requests()
+    mock_feeds.get(GTFS_RT_ALERTS_URL, content=_alert_feed("R2", "Travaux rue d'Antibes"))
+    mock_feeds.get(
+        GTFS_RT_TRIP_UPDATES_URL,
+        content=empty_feed(),
+    )
+    mock_feeds.get(GTFS_RT_VEHICLE_POSITIONS_URL, content=empty_feed())
+    mock_feeds.get(STATIC_GTFS_URL, content=build_gtfs_zip())
+    freezer.tick(timedelta(seconds=40))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    state = hass.states.get(event_id)
+    assert state.state != "unknown"
+    assert state.attributes["event_type"] == "nouvelle_perturbation"
+    assert state.attributes["titre"] == "Travaux rue d'Antibes"
+    assert state.attributes["ligne"] == "2"

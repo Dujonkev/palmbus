@@ -42,7 +42,7 @@ from .vehicles import PalmBusVehiclesCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.EVENT]
 VEHICLE_PLATFORMS: list[Platform] = [Platform.DEVICE_TRACKER]
 
 PalmBusConfigEntry = ConfigEntry[PalmBusCoordinator | PalmBusVehiclesCoordinator]

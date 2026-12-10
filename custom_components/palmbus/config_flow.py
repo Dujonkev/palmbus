@@ -26,6 +26,8 @@ from .const import (
     CONF_LINE_FILTER,
     CONF_MAX_DEPARTURES,
     CONF_MAX_STOPS,
+    CONF_WALK_MINUTES,
+    DEFAULT_WALK_MINUTES,
     CONF_MODE,
     CONF_RADIUS,
     CONF_STOP_ID,
@@ -335,6 +337,9 @@ class PalmBusOptionsFlow(OptionsFlow):
                     CONF_MAX_DEPARTURES: user_input.get(
                         CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES
                     ),
+                    CONF_WALK_MINUTES: int(
+                        user_input.get(CONF_WALK_MINUTES, DEFAULT_WALK_MINUTES)
+                    ),
                 }
             )
 
@@ -371,6 +376,20 @@ class PalmBusOptionsFlow(OptionsFlow):
         if not is_vehicles:
             schema_dict[vol.Optional(CONF_MAX_DEPARTURES, default=current_max)] = vol.All(
                 vol.Coerce(int), vol.Range(min=MIN_MAX_DEPARTURES, max=MAX_MAX_DEPARTURES)
+            )
+        if not is_vehicles and not is_nearby:
+            schema_dict[
+                vol.Optional(
+                    CONF_WALK_MINUTES,
+                    default=self._config_entry.options.get(
+                        CONF_WALK_MINUTES, DEFAULT_WALK_MINUTES
+                    ),
+                )
+            ] = NumberSelector(
+                NumberSelectorConfig(
+                    min=0, max=60, step=1, unit_of_measurement="min",
+                    mode=NumberSelectorMode.BOX,
+                )
             )
 
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema_dict))

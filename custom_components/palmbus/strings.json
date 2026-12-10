@@ -72,7 +72,11 @@
           "line_filter": "Lines to track",
           "max_departures": "Number of upcoming departures",
           "radius": "Search radius",
-          "max_stops": "Number of stops to follow"
+          "max_stops": "Number of stops to follow",
+          "walk_minutes": "Walking time to the stop"
+        },
+        "data_description": {
+          "walk_minutes": "Used by the “Leave in” sensor: buses passing before you can get there are skipped."
         }
       }
     }
@@ -93,6 +97,21 @@
       },
       "nearest_stop": {
         "name": "Nearest stop"
+      },
+      "leave_in": {
+        "name": "Leave in"
+      }
+    },
+    "event": {
+      "new_alert": {
+        "name": "New disruption",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "nouvelle_perturbation": "New disruption"
+            }
+          }
+        }
       }
     }
   },
