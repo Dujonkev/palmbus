@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, UTC
+from zoneinfo import ZoneInfo
 
 from google.transit import gtfs_realtime_pb2
 from homeassistant.config_entries import ConfigEntry
@@ -11,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    TIMEZONE,
     DEFAULT_SCAN_INTERVAL,
     DEPARTURE_PAST_TOLERANCE,
     DOMAIN,
@@ -25,6 +27,9 @@ from .feeds import async_get_feed
 from .gtfs_static import GtfsStaticData, StopTime, async_get_static_data
 
 _LOGGER = logging.getLogger(__name__)
+
+# Fin du « jour de service » : les bus de nuit après minuit comptent pour la veille.
+SERVICE_DAY_END_HOUR = 4
 
 
 @dataclass
@@ -81,6 +86,8 @@ class PalmBusData:
     realtime_available: bool = True
     # Mode « arrêts autour de moi » : arrêts retenus (nom, distance, ids).
     nearby_stops: list[dict] = field(default_factory=list)
+    # Dernier passage théorique de la soirée (service jusqu'à 4 h du matin).
+    last_departure: Departure | None = None
     position_known: bool = True
 
 
@@ -187,7 +194,32 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
             all_departures=all_departures,
             alerts=alerts,
             realtime_available=trip_feed is not None,
+            last_departure=self._last_departure_tonight(),
         )
+
+    def _last_departure_tonight(self) -> Departure | None:
+        """Dernier passage théorique d'ici la fin du service (4 h du matin)."""
+        tz = ZoneInfo(TIMEZONE)
+        now = datetime.now(UTC)
+        local = now.astimezone(tz)
+        end_day = local.date() if local.hour < SERVICE_DAY_END_HOUR else local.date() + timedelta(days=1)
+        end = datetime(end_day.year, end_day.month, end_day.day, SERVICE_DAY_END_HOUR, tzinfo=tz)
+        last: Departure | None = None
+        for stop_time, scheduled in self.static_data.scheduled_departures(
+            self.stop_id, now, end.astimezone(UTC)
+        ):
+            route_id = self._route_for_trip(stop_time.trip_id)
+            if self.line_filter and route_id and route_id not in self.line_filter:
+                continue
+            last = self._make_departure(
+                stop_time.trip_id,
+                route_id,
+                scheduled=scheduled,
+                estimated=scheduled,
+                realtime=False,
+                delay_minutes=None,
+            )
+        return last
 
     async def _async_fetch_feed(self, url: str) -> gtfs_realtime_pb2.FeedMessage:
         return await async_get_feed(self.hass, url)

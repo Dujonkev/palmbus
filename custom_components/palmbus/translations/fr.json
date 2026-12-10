@@ -100,6 +100,9 @@
       },
       "leave_in": {
         "name": "Partir dans"
+      },
+      "last_departure": {
+        "name": "Dernier bus"
       }
     },
     "event": {

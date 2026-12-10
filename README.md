@@ -57,6 +57,7 @@ Chaque arrêt configuré crée les capteurs suivants :
 | `sensor.<arret>_prochain_passage_ligne_<n>` | Prochain passage d'une ligne donnée (un capteur par ligne suivie) |
 | `sensor.<arret>_perturbations` | Nombre de perturbations en cours sur les lignes de cet arrêt |
 | `sensor.<arret>_partir_dans` | Minutes avant de partir pour attraper le prochain bus atteignable (tient compte du **temps de marche** réglé dans les options) |
+| `sensor.<arret>_dernier_bus` | Dernier bus de la soirée à cet arrêt (horaire théorique, bus de nuit compris) |
 | `event.<arret>_nouvelle_perturbation` | Se déclenche à chaque **nouvelle** perturbation (ligne, titre, description) : idéal pour une notification |
 
 La liste des lignes suivies (et donc des capteurs par ligne) se modifie dans les **options** de l'arrêt ; les capteurs des lignes retirées sont supprimés automatiquement.
@@ -216,6 +217,34 @@ cards:
       - state
       - ligne
       - direction
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.palm_bus_blanchisserie_partir_dans
+        name: Partir dans
+        icon: mdi:walk
+        color: green
+        vertical: true
+      - type: tile
+        entity: sensor.palm_bus_blanchisserie_dernier_bus
+        name: Dernier bus
+        icon: mdi:weather-night
+        color: indigo
+        vertical: true
+        state_content:
+          - state
+          - ligne
+  # Bus ou scooter ? Remplace le capteur Waze par ton trajet (minutes).
+  - type: markdown
+    content: |-
+      {% set bus = states('sensor.palm_bus_blanchisserie_prochain_bus_dans') | int(-1) %}
+      {% set waze = states('sensor.waze_trajet_maison_vers_cosmo') | float(-1) %}
+      {% if bus >= 0 and waze >= 0 %}
+      🚌 Bus dans **{{ bus }} min** · 🛵 Scooter **{{ waze | round(0) | int }} min** de trajet
+      {% if bus > 15 %}→ **Le scooter est plus rapide ce soir.**{% else %}→ Le bus passe bientôt.{% endif %}
+      {% endif %}
   - type: markdown
     content: |-
       {% set p = state_attr('sensor.palm_bus_blanchisserie_prochain_passage', 'prochains_passages') or [] %}
@@ -251,6 +280,12 @@ Notification quand le prochain bus passe sous X minutes, dans une plage horaire 
 et scènes → Blueprints → Prévenir quand le bus approche** pour créer l'automatisation.
 Fichier : [`blueprints/automation/palmbus/bus_approche.yaml`](blueprints/automation/palmbus/bus_approche.yaml).
 
+## 🌙 Blueprint : Prévenir avant le dernier bus
+
+[![Importer le blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fdernier_bus.yaml)
+
+Une notification X minutes avant le dernier bus de la soirée.
+
 ## 🩺 Diagnostics
 
 En cas de souci, **Paramètres → Appareils et services → Palm Bus → ⋮ → Télécharger les diagnostics** produit un résumé (version du GTFS, nombre d'horaires chargés pour l'arrêt, disponibilité du temps réel, prochains passages calculés) à joindre à une [issue](https://github.com/Dujonkev/palmbus/issues).
@@ -268,6 +303,11 @@ Pour publier une version : mettre à jour `version` dans `manifest.json`, puis p
 Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
 
 ## 📝 Nouveautés
+
+### 1.8.0
+
+- **Capteur « Dernier bus »** et blueprint pour être prévenu avant.
+- Carte : « Partir dans », dernier bus, et comparaison **bus ou scooter** avec ton trajet Waze.
 
 ### 1.7.0
 

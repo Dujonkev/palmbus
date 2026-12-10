@@ -1,0 +1,56 @@
+blueprint:
+  name: Palm Bus – Prévenir avant le dernier bus
+  description: >-
+    Une notification quelques minutes avant le dernier bus de la soirée à ton
+    arrêt, pour ne pas le rater.
+  domain: automation
+  author: Dujonkev
+  source_url: https://github.com/Dujonkev/palmbus/blob/main/blueprints/automation/palmbus/dernier_bus.yaml
+  homeassistant:
+    min_version: 2024.12.0
+  input:
+    last_bus:
+      name: Capteur « Dernier bus »
+      selector:
+        entity:
+          filter:
+            - integration: palmbus
+              domain: sensor
+              device_class: timestamp
+    lead:
+      name: Prévenir … minutes avant
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 90
+          unit_of_measurement: min
+    notify:
+      name: Action de notification
+      description: Par exemple notify.mobile_app_galaxy_s24kevin
+      selector:
+        text:
+
+trigger_variables:
+  last_bus_entity: !input last_bus
+  lead_minutes: !input lead
+
+triggers:
+  - trigger: template
+    value_template: >-
+      {% set t = states(last_bus_entity) | as_datetime %}
+      {{ t is not none and 0 < (t - now()).total_seconds() <= lead_minutes | float * 60 }}
+
+variables:
+  notify: !input notify
+
+actions:
+  - action: "{{ notify }}"
+    data:
+      title: "🌙 Dernier bus {{ state_attr(last_bus_entity, 'ligne') }}"
+      message: >-
+        Le dernier bus vers {{ state_attr(last_bus_entity, 'direction') or '…' }}
+        passe à {{ as_local(states(last_bus_entity) | as_datetime).strftime('%H:%M') }}
+        (dans {{ state_attr(last_bus_entity, 'dans_minutes') }} min).
+
+mode: single

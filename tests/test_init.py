@@ -304,3 +304,21 @@ async def test_new_alert_event(hass: HomeAssistant, mock_feeds, freezer) -> None
     assert state.attributes["event_type"] == "nouvelle_perturbation"
     assert state.attributes["titre"] == "Travaux rue d'Antibes"
     assert state.attributes["ligne"] == "2"
+
+
+async def test_last_bus_of_the_night(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    freezer.move_to(NOW)
+    entry = _stop_entry()
+    await _setup(hass, entry)
+    last = hass.states.get(_entity_id(hass, f"{entry.entry_id}_last_departure"))
+    # Course de nuit « 25:10 » de la ligne 21 → jeudi 01:10 heure de Paris.
+    assert last.state == "2026-11-26T00:10:00+00:00"
+    assert last.attributes["ligne"] == "21"
+
+
+async def test_last_bus_respects_line_filter(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    freezer.move_to(NOW)
+    entry = _stop_entry({"line_filter": ["R2"], "max_departures": 5})
+    await _setup(hass, entry)
+    last = hass.states.get(_entity_id(hass, f"{entry.entry_id}_last_departure"))
+    assert last.attributes.get("ligne") in (None, "2")

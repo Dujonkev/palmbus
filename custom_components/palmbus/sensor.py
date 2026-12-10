@@ -67,6 +67,7 @@ async def async_setup_entry(
         entities.append(PalmBusNearbyStopsSensor(coordinator, entry))
     else:
         entities.append(PalmBusLeaveInSensor(coordinator, entry))
+        entities.append(PalmBusLastDepartureSensor(coordinator, entry))
     lines = _tracked_lines(entry)
     entities.extend(
         PalmBusLineSensor(coordinator, entry, route_id, short_name)
@@ -270,6 +271,34 @@ class PalmBusLeaveInSensor(_PalmBusSensor):
             ATTR_HEADSIGN: dep.headsign,
             ATTR_ESTIMATED_TIME: dep.estimated.isoformat(),
             ATTR_REALTIME: dep.realtime,
+        }
+
+
+class PalmBusLastDepartureSensor(_PalmBusSensor):
+    """Dernier bus de la soirée à cet arrêt (horaire théorique)."""
+
+    _attr_translation_key = "last_departure"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry) -> None:
+        super().__init__(coordinator, entry, "last_departure")
+
+    @property
+    def native_value(self) -> datetime | None:
+        data = self.coordinator.data
+        dep = data.last_departure if data else None
+        return dep.estimated if dep else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        dep = data.last_departure if data else None
+        if dep is None:
+            return {}
+        return {
+            ATTR_LINE: dep.line,
+            ATTR_HEADSIGN: dep.headsign,
+            ATTR_MINUTES: _minutes_until(dep.estimated),
         }
 
 

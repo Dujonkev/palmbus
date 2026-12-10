@@ -21,6 +21,9 @@
       },
       "leave_in": {
         "default": "mdi:walk"
+      },
+      "last_departure": {
+        "default": "mdi:weather-night"
       }
     },
     "event": {
