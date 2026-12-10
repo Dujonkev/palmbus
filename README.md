@@ -1,3 +1,5 @@
+<p align="center"><img src="custom_components/palmbus/brand/logo@2x.png" alt="Palm Bus" width="220"></p>
+
 # 🌴🚌 Palm Bus – Home Assistant
 
 Intégration Home Assistant non officielle pour le réseau de transport en commun **Palm Bus** (Cannes Pays de Lérins), basée sur les flux **GTFS** et **GTFS-Realtime** publiés en open data.
