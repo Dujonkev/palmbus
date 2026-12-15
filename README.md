@@ -19,6 +19,9 @@
 
 Intégration **non officielle** pour le réseau **Palm Bus** (Cannes, Le Cannet, Mandelieu-La Napoule, Mougins, Théoule-sur-Mer), basée sur les flux open data **GTFS** et **GTFS-Realtime**. Tout se configure depuis l'interface, sans YAML.
 
+
+<p align="center"><img src="docs/apercu.png" alt="Aperçu" width="900"></p>
+
 ## Sommaire
 
 - [Démarrage rapide](#-démarrage-rapide)
