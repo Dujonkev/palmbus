@@ -386,6 +386,11 @@ GTFS-Realtime feeds.
 - Optional live map of every bus on the network (`device_tracker` entities).
 - Bundled `custom:palmbus-carte` Lovelace card: route shapes in line colours, stops,
   live buses and a line picker; plus the vehicle number of each upcoming bus.
+- "Leave in" sensor: minutes before you need to leave to catch the next reachable bus,
+  taking your walking time (set in the options) into account.
+- "Last bus" sensor: the last bus of the evening at each stop, night buses included.
+- Blueprint to get notified when your bus is approaching, and a dashboard example
+  comparing the bus with your scooter travel time.
 - Diagnostics download and full English/French translations.
 
 Install it through HACS (custom repository `https://github.com/Dujonkev/palmbus`,
