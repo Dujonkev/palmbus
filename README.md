@@ -1,68 +1,106 @@
 <p align="center"><img src="custom_components/palmbus/brand/logo@2x.png" alt="Palm Bus" width="220"></p>
 
-# 🌴🚌 Palm Bus – Home Assistant
+<h1 align="center">🌴🚌 Palm Bus pour Home Assistant</h1>
 
-Intégration Home Assistant non officielle pour le réseau de transport en commun **Palm Bus** (Cannes Pays de Lérins), basée sur les flux **GTFS** et **GTFS-Realtime** publiés en open data.
+<p align="center">
+  <b>Les prochains bus de Cannes Pays de Lérins, en temps réel, dans Home Assistant.</b><br>
+  Horaires temps réel et théoriques, bus sur la carte, perturbations, « Partir dans », dernier bus.
+</p>
 
-[![Validate](https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml/badge.svg)](https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml)
-[![HACS](https://img.shields.io/badge/HACS-custom-41BDF5.svg)](https://hacs.xyz)
-![Home Assistant 2024.11+](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-blue.svg)
+<p align="center">
+  <a href="https://github.com/Dujonkev/palmbus/releases/latest"><img src="https://img.shields.io/github/v/release/Dujonkev/palmbus?label=version" alt="Dernière version"></a>
+  <a href="https://hacs.xyz"><img src="https://img.shields.io/badge/HACS-dépôt%20personnalisé-41BDF5.svg" alt="HACS"></a>
+  <img src="https://img.shields.io/badge/Home%20Assistant-2024.11%2B-blue.svg" alt="Home Assistant 2024.11+">
+  <a href="https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml"><img src="https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml/badge.svg" alt="Validation"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Dujonkev/palmbus" alt="Licence MIT"></a>
+</p>
 
-*English summary at the [end of this page](#-english).*
+<p align="center"><i>English summary at the <a href="#-english">end of this page</a>.</i></p>
 
-![Palm Bus](custom_components/palmbus/brand/logo.png)
+Intégration **non officielle** pour le réseau **Palm Bus** (Cannes, Le Cannet, Mandelieu-La Napoule, Mougins, Théoule-sur-Mer), basée sur les flux open data **GTFS** et **GTFS-Realtime**. Tout se configure depuis l'interface, sans YAML.
+
+## Sommaire
+
+- [Démarrage rapide](#-démarrage-rapide)
+- [Fonctionnalités](#-fonctionnalités)
+- [Installation](#-installation)
+- [Suivre un arrêt](#-suivre-un-arrêt)
+- [Arrêts autour de moi](#-arrêts-autour-de-moi)
+- [Bus en temps réel sur la carte](#-bus-en-temps-réel-sur-la-carte)
+- [Carte du réseau](#-carte-du-réseau-custompalmbus-carte)
+- [Carte « Prochains bus » prête à l'emploi](#-carte-prochains-bus-prête-à-lemploi)
+- [Automatisations et blueprints](#-automatisations-et-blueprints)
+- [Action `palmbus.get_departures`](#️-action-palmbusget_departures)
+- [Dépannage](#-dépannage)
+- [Développement](#-développement)
+
+## 🚀 Démarrage rapide
+
+1. **Installer** avec HACS, puis redémarrer Home Assistant :
+
+   [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Dujonkev&repository=palmbus&category=integration)
+
+2. **Ajouter un arrêt** :
+
+   [![Ajouter l'intégration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=palmbus)
+
+   Recherchez votre arrêt (par exemple « Blanchisserie ») et choisissez les lignes à suivre.
+
+3. **Afficher** le capteur « Prochain bus dans » sur un tableau de bord, ou collez la [carte prête à l'emploi](#-carte-prochains-bus-prête-à-lemploi).
 
 ## ✨ Fonctionnalités
 
-- Configuration entièrement via l'interface Home Assistant (`config_flow`), sans YAML.
-- Suivi d'un ou plusieurs arrêts de bus, avec filtrage par ligne.
-- Un capteur **prochain passage** par arrêt (`device_class: timestamp`) avec l'horaire du prochain bus, temps réel si disponible.
-- Un capteur **« prochain bus dans »** (en minutes), idéal pour un tableau de bord ou une automatisation (« prévenir quand le bus est à 5 min »).
-- Un capteur **par ligne** suivie à l'arrêt (« Prochain passage ligne 2 », « … ligne 21 »…).
-- **Horaires théoriques en secours** : si une course n'apparaît pas dans le flux temps réel (ou si le flux est en panne), l'horaire théorique du GTFS est affiché (`temps_reel: false`). Les retards annoncés sur les arrêts précédents sont reportés sur votre arrêt, et les courses annulées ou ne desservant pas l'arrêt sont retirées.
-- Attributs détaillés sur chaque capteur : ligne, direction, horaire théorique, horaire estimé, retard, couleur de la ligne, et la liste des prochains passages à venir.
-- Un capteur **perturbations** par arrêt, avec le nombre de perturbations en cours sur les lignes concernées.
-- 🗺️ **Bus en temps réel sur la carte** : chaque bus en circulation apparaît sur la carte de Home Assistant, avec une pastille à la couleur de sa ligne, son numéro et une flèche de direction (mise à jour toutes les 15 secondes).
-- 🧭 **Carte du réseau `custom:palmbus-carte`** (fournie avec l'intégration, inspirée de [My Bus Finder](https://mybusfinder.fr/app/)) : tracé de chaque ligne à sa couleur, arrêts avec leurs lignes, bus en temps réel qui glissent d'une position à l'autre, et barre de lignes pour mettre une ligne en avant.
-- 🔢 **Numéro du bus attendu** sur chaque passage (« 14 min · bus 427 »), avec sa position pour le prochain bus.
-- Rafraîchissement automatique des données en temps réel (toutes les 30 secondes par défaut).
-- Données statiques (arrêts, lignes, horaires théoriques) mises en cache et rafraîchies toutes les 24 heures.
-- Logo et icônes dédiés, intégrés nativement dans Home Assistant (page Intégrations).
+| | |
+| --- | --- |
+| 🕒 **Prochains passages** | Par arrêt et par ligne, en temps réel quand le flux le permet, sinon à l'horaire théorique (retards reportés, courses annulées retirées). |
+| ⏱️ **Prochain bus dans** | Les minutes avant le prochain bus : idéal pour un tableau de bord ou une notification. |
+| 🚶 **Partir dans** | Quand partir de chez vous pour attraper un bus, d'après votre temps de marche jusqu'à l'arrêt. |
+| 🌙 **Dernier bus** | Le dernier bus de la soirée à votre arrêt, bus de nuit compris. |
+| ⚠️ **Perturbations** | Le nombre de perturbations en cours, et un événement à chaque nouvelle perturbation. |
+| 📍 **Arrêts autour de moi** | Les passages aux arrêts proches d'une personne, recalculés quand elle se déplace. |
+| 🗺️ **Bus sur la carte** | Chaque bus en circulation sur la carte de Home Assistant, à la couleur de sa ligne, avec sa direction. |
+| 🧭 **Carte du réseau** | Carte `custom:palmbus-carte` fournie : tracés des lignes, arrêts et bus qui se déplacent en direct. |
+| 🔢 **Numéro du bus** | Le numéro du bus attendu sur chaque passage (« 14 min · bus 427 »). |
+| 🤖 **Blueprints et action** | « Bus qui approche », « Dernier bus », et l'action `palmbus.get_departures` pour vos scripts ou l'assistant vocal. |
+
+Les données temps réel sont rafraîchies toutes les 30 secondes (bus sur la carte : 15 secondes). Les données statiques (arrêts, lignes, horaires) sont mises en cache et actualisées chaque jour.
 
 ## 📦 Installation
 
-### Via HACS (dépôt personnalisé)
+### Avec HACS (recommandé)
 
-1. Dans HACS, ajoutez ce dépôt comme dépôt personnalisé (type *Intégration*) : `https://github.com/Dujonkev/palmbus`
-2. Installez l'intégration **Palm Bus**.
-3. Redémarrez Home Assistant.
+1. Dans **HACS**, menu **⋮ → Dépôts personnalisés**, ajoutez `https://github.com/Dujonkev/palmbus` avec la catégorie **Intégration**.
+2. Installez **Palm Bus**, puis redémarrez Home Assistant.
 
 ### Manuelle
 
-1. Copiez le dossier `custom_components/palmbus` dans le dossier `custom_components` de votre configuration Home Assistant.
+1. Copiez `custom_components/palmbus` dans le dossier `custom_components` de votre configuration.
 2. Redémarrez Home Assistant.
 
-## ⚙️ Configuration
+Prérequis : Home Assistant **2024.11 ou ultérieur**.
 
-1. Allez dans **Paramètres → Appareils et services → Ajouter une intégration**.
-2. Recherchez **Palm Bus**.
-3. Recherchez et sélectionnez le ou les arrêts à suivre, puis, si besoin, filtrez par ligne.
+## 🚏 Suivre un arrêt
 
-Chaque arrêt configuré crée les capteurs suivants :
+**Paramètres → Appareils et services → Ajouter une intégration → Palm Bus → Suivre un arrêt**, puis recherchez l'arrêt et choisissez les lignes (vide = toutes).
 
-| Capteur | Description |
+Chaque arrêt crée :
+
+| Entité | Description |
 |---|---|
 | `sensor.<arret>_prochain_passage` | Horaire du prochain bus (timestamp), avec la liste des prochains passages en attribut |
 | `sensor.<arret>_prochain_bus_dans` | Minutes avant le prochain bus (0 = à l'approche) |
 | `sensor.<arret>_prochain_passage_ligne_<n>` | Prochain passage d'une ligne donnée (un capteur par ligne suivie) |
-| `sensor.<arret>_perturbations` | Nombre de perturbations en cours sur les lignes de cet arrêt |
-| `sensor.<arret>_partir_dans` | Minutes avant de partir pour attraper le prochain bus atteignable (tient compte du **temps de marche** réglé dans les options) |
-| `sensor.<arret>_dernier_bus` | Dernier bus de la soirée à cet arrêt (horaire théorique, bus de nuit compris) |
-| `event.<arret>_nouvelle_perturbation` | Se déclenche à chaque **nouvelle** perturbation (ligne, titre, description) : idéal pour une notification |
+| `sensor.<arret>_partir_dans` | Minutes avant de partir pour attraper le prochain bus atteignable |
+| `sensor.<arret>_dernier_bus` | Dernier bus de la soirée (horaire théorique, bus de nuit compris) |
+| `sensor.<arret>_perturbations` | Nombre de perturbations en cours sur les lignes de l'arrêt |
+| `event.<arret>_nouvelle_perturbation` | Se déclenche à chaque **nouvelle** perturbation (ligne, titre, description) |
 
-La liste des lignes suivies (et donc des capteurs par ligne) se modifie dans les **options** de l'arrêt ; les capteurs des lignes retirées sont supprimés automatiquement.
+**Options** (bouton **Configurer** de l'arrêt) :
+- **Lignes suivies** : les capteurs des lignes retirées sont supprimés automatiquement.
+- **Temps de marche jusqu'à l'arrêt** : utilisé par « Partir dans », qui ignore les bus impossibles à attraper.
 
-### Exemple d'attributs du capteur « prochain passage »
+<details>
+<summary>Exemple d'attributs du capteur « Prochain passage »</summary>
 
 ```yaml
 nom_arret: Blanchisserie
@@ -96,26 +134,20 @@ prochains_passages:
     dans_minutes: 18
 ```
 
+`temps_reel: false` signifie que l'horaire affiché est l'horaire théorique (course absente du flux temps réel, ou flux indisponible).
+</details>
+
 ## 📍 Arrêts autour de moi
 
-**Ajouter l'intégration → Arrêts autour de moi** : choisis une personne (ou un traceur),
-un rayon (400 m par défaut) et le nombre d'arrêts à suivre. L'intégration retient les
-arrêts les plus proches de cette position (les deux quais d'un arrêt comptent pour un)
-et fusionne leurs prochains passages, temps réel compris. Tout se recalcule dès que la
-position bouge de plus de 50 m.
+**Ajouter l'intégration → Palm Bus → Arrêts autour de moi** : choisissez une personne (ou un traceur), un rayon (400 m par défaut) et le nombre d'arrêts. L'intégration retient les arrêts les plus proches (les deux quais d'un arrêt comptent pour un) et fusionne leurs prochains passages, temps réel compris. Tout est recalculé dès que la position bouge de plus de 50 m.
 
-Entités créées : **Prochain passage**, **Prochain bus dans**, **Perturbations** et
-**Arrêt le plus proche** (avec la distance et la liste des arrêts retenus). Chaque
-passage indique son arrêt (`nom_arret`) et sa distance (`distance_arret_m`) ;
-l'action `palmbus.get_departures` les renvoie aussi (`arret`, `distance_m`).
+Entités créées : **Prochain passage**, **Prochain bus dans**, **Perturbations** et **Arrêt le plus proche** (distance et arrêts retenus en attributs). Chaque passage indique son arrêt (`nom_arret`) et sa distance (`distance_arret_m`).
 
 ## 🚌 Bus en temps réel sur la carte
 
-1. **Paramètres → Appareils et services → Ajouter une intégration → Palm Bus**.
-2. Choisissez **« Bus en temps réel sur la carte »**, puis les lignes à afficher (vide = toutes).
+**Ajouter l'intégration → Palm Bus → Bus en temps réel sur la carte**, puis choisissez les lignes à afficher (vide = toutes).
 
-Chaque bus devient une entité `device_tracker.palm_bus_bus_en_temps_reel_bus_<numéro>` visible sur la carte,
-avec les attributs suivants :
+Chaque bus devient une entité `device_tracker.palm_bus_bus_en_temps_reel_bus_<numéro>` affichée sur la carte :
 
 ```yaml
 vehicule: "457"
@@ -129,66 +161,45 @@ couleur_ligne: "#00e5ff"
 derniere_position: "2026-10-09T18:55:19+00:00"
 ```
 
-Un bus absent du flux depuis plus de 5 minutes devient indisponible et disparaît de la carte.
-Au bout d'une heure sans nouvelles (fin de service), son entité est supprimée : elle sera recréée automatiquement quand le bus reprendra du service. Plus d'entités « fantômes » qui s'accumulent.
-Avec une carte filtrée (ex. `auto-entities`), utilisez le motif `device_tracker.palm_bus_bus_en_temps_reel_*`.
+Un bus absent du flux depuis plus de 5 minutes devient indisponible. Après une heure sans nouvelles (fin de service), son entité est supprimée, puis recréée quand il reprend du service : pas d'entités « fantômes ». Avec une carte filtrée (par exemple `auto-entities`), utilisez le motif `device_tracker.palm_bus_bus_en_temps_reel_*`.
 
 ## 🧭 Carte du réseau (`custom:palmbus-carte`)
 
-La carte est servie par l'intégration et chargée automatiquement : rien à ajouter dans les ressources du tableau de bord.
-Après mise à jour et redémarrage, ajoutez une carte **Manuel** :
+La carte est servie et chargée automatiquement par l'intégration : rien à ajouter dans les ressources. Ajoutez une carte **Manuel** :
 
 ```yaml
 type: custom:palmbus-carte
 titre: Palm Bus
-hauteur: 450          # en pixels
+hauteur: 450            # en pixels
 lignes: ["A", "1", "2"] # facultatif : n'afficher que ces lignes
-arrets: true          # arrêts visibles à partir du zoom 15 (zoom_arrets)
-zoom: 14              # centrée sur la maison (ou centre: [43.55, 6.97])
-barre_lignes: true    # pastilles des lignes : un clic met la ligne en avant
+arrets: true            # arrêts visibles à partir du zoom 15 (zoom_arrets)
+zoom: 14                # centrée sur la maison (ou centre: [43.55, 6.97])
+barre_lignes: true      # pastilles des lignes : un clic met la ligne en avant
 ```
 
-- Les **tracés** viennent du GTFS (`shapes.txt`) ; si le réseau n'en publie pas, les arrêts de chaque ligne sont reliés dans l'ordre.
-- Les **bus** sont ceux de l'entrée « Bus en temps réel sur la carte » (à ajouter si ce n'est pas déjà fait) ; un clic ouvre la fiche du bus.
-- En thème sombre, le fond de carte passe automatiquement en mode nuit.
-- Le plan du réseau est aussi disponible en GeoJSON via l'API authentifiée `GET /api/palmbus/reseau`.
-- Les tracés seuls (données publiques) sont servis sans authentification sur `GET /api/palmbus/lignes.geojson` (filtre facultatif `?lignes=A,1,2`), avec la couleur de chaque ligne en propriété `stroke`. Exemple avec Google Map Card :
+- Les **tracés** viennent du GTFS (`shapes.txt`); à défaut, les arrêts de chaque ligne sont reliés dans l'ordre.
+- Les **bus** affichés sont ceux de l'entrée « Bus en temps réel sur la carte »; un clic ouvre la fiche du bus.
+- En thème sombre, le fond de carte passe en mode nuit.
 
-  ```yaml
-  geojson_layers:
-    - url: /api/palmbus/lignes.geojson?lignes=2
-      stroke_color: "#3FB5E8"
-      stroke_width: 4
-  ```
+<details>
+<summary>Réutiliser les tracés sur une autre carte (GeoJSON)</summary>
 
-## 🗣️ Action `palmbus.get_departures`
+- Plan complet du réseau (API authentifiée) : `GET /api/palmbus/reseau`.
+- Tracés seuls, sans authentification : `GET /api/palmbus/lignes.geojson` (filtre facultatif `?lignes=A,1,2`), avec la couleur de chaque ligne en propriété `stroke`.
 
-Renvoie les prochains passages d'un arrêt dans une variable, pratique pour un script,
-une notification ou l'assistant vocal :
+Exemple avec Google Map Card :
 
 ```yaml
-actions:
-  - action: palmbus.get_departures
-    data:
-      config_entry_id: <choisir l'arrêt dans l'éditeur>
-      line: "2"     # facultatif
-      limit: 3      # facultatif (5 par défaut)
-    response_variable: bus
-  - action: notify.mobile_app_mon_telephone
-    data:
-      message: >-
-        Prochain {{ bus.passages[0].ligne }} vers {{ bus.passages[0].direction }}
-        dans {{ bus.passages[0].dans_minutes }} min
+geojson_layers:
+  - url: /api/palmbus/lignes.geojson?lignes=2
+    stroke_color: "#3FB5E8"
+    stroke_width: 4
 ```
+</details>
 
-Chaque passage contient `ligne`, `direction`, `horaire_theorique`, `horaire_estime`,
-`dans_minutes`, `temps_reel`, `retard_minutes` et `bus`.
+## 🎨 Carte « Prochains bus » prête à l'emploi
 
-## 🎨 Carte prête à l'emploi
-
-Uniquement des cartes natives de Home Assistant : rien à installer. Tableau de bord →
-✏️ **Modifier** → **+ Ajouter une carte** → **Manuel**, puis colle le YAML ci-dessous
-(aussi dans [`examples/carte-dashboard.yaml`](examples/carte-dashboard.yaml)).
+Uniquement des cartes natives : rien à installer. **Tableau de bord → ✏️ Modifier → + Ajouter une carte → Manuel**, puis collez le YAML (aussi dans [`examples/carte-dashboard.yaml`](examples/carte-dashboard.yaml)). Remplacez `blanchisserie` par le nom de votre arrêt.
 
 <details>
 <summary>Afficher le YAML de la carte</summary>
@@ -236,11 +247,11 @@ cards:
         state_content:
           - state
           - ligne
-  # Bus ou scooter ? Remplace le capteur Waze par ton trajet (minutes).
+  # Bus ou scooter ? Remplace sensor.mon_trajet_scooter par ton capteur de trajet (Waze, en minutes).
   - type: markdown
     content: |-
       {% set bus = states('sensor.palm_bus_blanchisserie_prochain_bus_dans') | int(-1) %}
-      {% set waze = states('sensor.waze_trajet_maison_vers_cosmo') | float(-1) %}
+      {% set waze = states('sensor.mon_trajet_scooter') | float(-1) %}
       {% if bus >= 0 and waze >= 0 %}
       🚌 Bus dans **{{ bus }} min** · 🛵 Scooter **{{ waze | round(0) | int }} min** de trajet
       {% if bus > 15 %}→ **Le scooter est plus rapide ce soir.**{% else %}→ Le bus passe bientôt.{% endif %}
@@ -272,122 +283,100 @@ cards:
 
 </details>
 
-## 🤖 Blueprint : Prévenir quand le bus approche
+## 🤖 Automatisations et blueprints
 
-[![Importer le blueprint dans Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fbus_approche.yaml)
+| Blueprint | Rôle | Import |
+| --- | --- | --- |
+| **Prévenir quand le bus approche** | Notification quand le prochain bus passe sous X minutes, sur une plage horaire et des jours choisis, pour une ligne ou toutes | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fbus_approche.yaml) |
+| **Prévenir avant le dernier bus** | Notification X minutes avant le dernier bus de la soirée | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fdernier_bus.yaml) |
 
-Notification quand le prochain bus passe sous X minutes, dans une plage horaire et des jours choisis, pour une ligne ou toutes. Clique sur le bouton, puis **Paramètres → Automatisations
-et scènes → Blueprints → Prévenir quand le bus approche** pour créer l'automatisation.
-Fichier : [`blueprints/automation/palmbus/bus_approche.yaml`](blueprints/automation/palmbus/bus_approche.yaml).
+Après l'import : **Paramètres → Automatisations et scènes → Blueprints**, puis créez l'automatisation.
 
-## 🌙 Blueprint : Prévenir avant le dernier bus
+<details>
+<summary>Exemple : notification à chaque nouvelle perturbation</summary>
 
-[![Importer le blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fdernier_bus.yaml)
+```yaml
+alias: Palm Bus — nouvelle perturbation
+triggers:
+  - trigger: state
+    entity_id: event.palm_bus_blanchisserie_nouvelle_perturbation
+actions:
+  - action: notify.notify
+    data:
+      title: "⚠️ Palm Bus — ligne {{ trigger.to_state.attributes.ligne }}"
+      message: "{{ trigger.to_state.attributes.titre }}"
+```
+</details>
 
-Une notification X minutes avant le dernier bus de la soirée.
+## 🗣️ Action `palmbus.get_departures`
 
-## 🩺 Diagnostics
+Renvoie les prochains passages d'un arrêt dans une variable, pour un script, une notification ou l'assistant vocal :
 
-En cas de souci, **Paramètres → Appareils et services → Palm Bus → ⋮ → Télécharger les diagnostics** produit un résumé (version du GTFS, nombre d'horaires chargés pour l'arrêt, disponibilité du temps réel, prochains passages calculés) à joindre à une [issue](https://github.com/Dujonkev/palmbus/issues).
+```yaml
+actions:
+  - action: palmbus.get_departures
+    data:
+      config_entry_id: <choisir l'arrêt dans l'éditeur>
+      line: "2"   # facultatif
+      limit: 3    # facultatif (5 par défaut)
+    response_variable: bus
+  - action: notify.mobile_app_mon_telephone
+    data:
+      message: >-
+        Prochain {{ bus.passages[0].ligne }} vers {{ bus.passages[0].direction }}
+        dans {{ bus.passages[0].dans_minutes }} min
+```
+
+Chaque passage contient `ligne`, `direction`, `horaire_theorique`, `horaire_estime`, `dans_minutes`, `temps_reel`, `retard_minutes` et `bus` (plus `arret` et `distance_m` en mode « Arrêts autour de moi »).
+
+## 🩺 Dépannage
+
+<details>
+<summary>Les horaires affichent 🕒 (théorique) au lieu de 🛰️ (temps réel)</summary>
+
+La course n'apparaît pas dans le flux temps réel, ou le flux est momentanément indisponible. L'intégration affiche alors l'horaire théorique, en reportant les retards connus.
+</details>
+
+<details>
+<summary>La carte du réseau n'affiche aucun bus</summary>
+
+Ajoutez l'entrée **Bus en temps réel sur la carte** (Ajouter l'intégration → Palm Bus). La nuit, hors service, aucun bus n'est en circulation.
+</details>
+
+<details>
+<summary>Télécharger les diagnostics</summary>
+
+**Paramètres → Appareils et services → Palm Bus → ⋮ → Télécharger les diagnostics** : version du GTFS, horaires chargés pour l'arrêt, état du temps réel, prochains passages calculés. Joignez ce fichier à une [issue](https://github.com/Dujonkev/palmbus/issues).
+</details>
 
 ## 🧪 Développement
 
 ```bash
 pip install -r requirements_test.txt
 pytest
-ruff check .   # linter, aussi lancé par la CI
+ruff check .
 ```
 
-Pour publier une version : mettre à jour `version` dans `manifest.json`, puis pousser un tag `vX.Y.Z`. La release GitHub (avec ses notes) est créée automatiquement.
+Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main. GitHub Actions lance les tests, Ruff, hassfest et la validation HACS à chaque modification.
 
-Les tests s'appuient sur un petit réseau GTFS fictif (`tests/conftest.py`) et des flux GTFS-RT construits à la main ; ils sont lancés automatiquement par GitHub Actions avec hassfest et la validation HACS.
-
-## 📝 Nouveautés
-
-### 1.8.0
-
-- **Capteur « Dernier bus »** et blueprint pour être prévenu avant.
-- Carte : « Partir dans », dernier bus, et comparaison **bus ou scooter** avec ton trajet Waze.
-
-### 1.7.0
-
-- **Capteur « Partir dans »** : réglez votre temps de marche jusqu'à l'arrêt (Configurer) ; le capteur indique quand partir et ignore les bus impossibles à attraper.
-- **Événement « Nouvelle perturbation »** : une notification dès qu'une perturbation apparaît, sans être prévenu en double.
-
-### 1.6.0
-
-- Nouveau mode **Arrêts autour de moi** : prochains passages aux arrêts proches d'une
-  personne ou d'un traceur, recalculés quand elle se déplace.
-- Blueprint « Prévenir quand le bus approche » et carte de tableau de bord prête à l'emploi.
-
-### 1.5.1
-
-- Icônes déclarées dans `icons.json` ; le capteur perturbations passe en coche verte quand il n'y en a aucune.
-
-### 1.5.0
-
-- Nouvelle action `palmbus.get_departures` (prochains passages renvoyés en réponse).
-- Les flux temps réel sont téléchargés une seule fois pour tous les arrêts et la carte
-  des bus (cache de 10 s) : moins de requêtes vers transport.data.gouv.fr.
-- Coordinateurs rattachés explicitement à leur entrée (compatibilité HA 2026).
-- Version minimale de Home Assistant : 2024.11.
-
-### 1.4.3
-- Nouvelle URL publique `GET /api/palmbus/lignes.geojson` (tracés seuls, filtre `?lignes=A,1`) pour afficher les lignes sur d'autres cartes, par exemple Google Map Card (`geojson_layers`).
-
-### 1.4.2
-- Carte : ne plante plus quand une autre carte du tableau de bord remplace la bibliothèque Leaflet (`L.icon is not a function`).
-
-### 1.4.1
-- Carte : fond OpenStreetMap affiché correctement dans Home Assistant (tuiles « Access blocked » corrigées).
-
-### 1.4.0
-- Nouvelle carte `custom:palmbus-carte` : tracés des lignes, arrêts, bus en temps réel et mise en avant d'une ligne, à la manière de My Bus Finder.
-- Numéro du bus attendu sur chaque passage (attribut `bus`), et position du prochain bus (`latitude_bus`, `longitude_bus`).
-- API `GET /api/palmbus/reseau` (plan du réseau en GeoJSON).
-
-### 1.3.1
-- Tests du config flow et des options, cache GTFS isolé entre les tests.
-- Linter ruff et Dependabot dans la CI, releases GitHub automatiques.
-- Lien de documentation du manifest corrigé, résumé en anglais dans le README.
-
-### 1.3.0
-- Horaires théoriques en secours du temps réel (calendrier GTFS, courses après minuit, changement d'heure, propagation des retards, courses annulées).
-- Nouveaux capteurs : « prochain bus dans » (minutes) et prochain passage par ligne.
-- Attribut `horaire_theorique` désormais renseigné, nouvel attribut `dans_minutes`.
-- Les bus qui ne circulent plus sont supprimés de Home Assistant au bout d'une heure.
-- Téléchargement des diagnostics.
-- Traductions anglaises complètes.
-- Version minimale de Home Assistant corrigée : 2024.4.
-- Tests automatisés (pytest) dans la CI.
+Pour publier une version : mettez à jour `version` dans `manifest.json` et le [journal des versions](CHANGELOG.md), puis poussez un tag `vX.Y.Z` : la release GitHub est créée automatiquement.
 
 ## 🗺️ Source des données
 
-Cette intégration s'appuie sur les jeux de données GTFS et GTFS-RT publiés en open data pour le réseau Palmbus (Cannes Pays de Lérins) :
-https://www.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-gtfs-gtfs-rt-du-reseau-palmbus-cannes-pays-de-lerins/
+Jeux de données GTFS et GTFS-RT du réseau Palm Bus publiés sur [data.gouv.fr](https://www.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-gtfs-gtfs-rt-du-reseau-palmbus-cannes-pays-de-lerins/). Les flux temps réel sont téléchargés une seule fois pour tous les arrêts et la carte (cache de 10 secondes).
 
-## ⚠️ Avertissement
+## ⚠️ Avertissement et licence
 
-Ce projet est une intégration communautaire non officielle et n'est affilié ni à Palm Bus, ni à la Communauté d'Agglomération Cannes Pays de Lérins, ni à Home Assistant / Open Home Foundation.
-
-## 📄 Licence
-
-Distribué sous licence MIT — voir le fichier [LICENSE](LICENSE).
+Projet communautaire **non officiel**, sans lien avec Palm Bus, la Communauté d'Agglomération Cannes Pays de Lérins ou Home Assistant / Open Home Foundation. Distribué sous licence [MIT](LICENSE). Historique des versions : [CHANGELOG.md](CHANGELOG.md).
 
 ## 🇬🇧 English
 
-**Palm Bus** is an unofficial Home Assistant integration for the Palm Bus public
-transport network (Cannes Pays de Lérins, France), built on the open GTFS and
-GTFS-Realtime feeds.
+**Palm Bus** is an unofficial Home Assistant integration for the Palm Bus public transport network (Cannes Pays de Lérins, France), built on the open GTFS and GTFS-Realtime feeds.
 
 - UI-only setup: search for a stop, pick the lines to follow, done.
-- Next-departure sensors per stop and per line, a "next bus in N minutes" sensor and
-  a disruptions sensor, using real-time data with a fallback to the timetable.
-- Optional live map of every bus on the network (`device_tracker` entities).
-- Bundled `custom:palmbus-carte` Lovelace card: route shapes in line colours, stops,
-  live buses and a line picker; plus the vehicle number of each upcoming bus.
-- Diagnostics download and full English/French translations.
+- Sensors per stop and per line: next departure, "next bus in N minutes", "leave in" (based on your walking time), last bus of the night and disruptions, with real-time data and a timetable fallback.
+- "Stops around me" mode following a person, and a live map of every bus (`device_tracker` entities).
+- Bundled `custom:palmbus-carte` card: route shapes in line colours, stops, live buses and a line picker.
+- `palmbus.get_departures` action, blueprints, diagnostics and English/French translations.
 
-Install it through HACS (custom repository `https://github.com/Dujonkev/palmbus`,
-category *Integration*), restart Home Assistant, then add **Palm Bus** from
-**Settings → Devices & services**. Requires Home Assistant 2024.11 or newer. The `palmbus.get_departures` action returns the next departures of a stop as response data.
+Install through HACS (custom repository `https://github.com/Dujonkev/palmbus`, category *Integration*), restart Home Assistant, then add **Palm Bus** from **Settings → Devices & services**. Requires Home Assistant 2024.11 or newer.
