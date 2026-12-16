@@ -287,30 +287,19 @@ cards:
 
 </details>
 
+**Autre carte : arrêts autour de moi.** Pour une entrée « Arrêts autour de moi » : arrêt le plus proche, prochain bus, perturbations et tableau des prochains passages avec la distance de chaque arrêt. YAML : [`examples/carte-arrets-autour.yaml`](examples/carte-arrets-autour.yaml).
+
 ## 🤖 Automatisations et blueprints
 
 | Blueprint | Rôle | Import |
 | --- | --- | --- |
 | **Prévenir quand le bus approche** | Notification quand le prochain bus passe sous X minutes, sur une plage horaire et des jours choisis, pour une ligne ou toutes | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fbus_approche.yaml) |
 | **Prévenir avant le dernier bus** | Notification X minutes avant le dernier bus de la soirée | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fdernier_bus.yaml) |
+| **C'est l'heure de partir** | Notification quand « Partir dans » arrive sous X minutes : le bus atteignable, compte tenu du temps de marche, pour une ligne ou toutes | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fpartir_maintenant.yaml) |
+| **Perturbation sur ma ligne** | Notification à chaque nouvelle perturbation sur les lignes choisies, avec le titre et le détail | [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDujonkev%2Fpalmbus%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fpalmbus%2Fperturbation_ligne.yaml) |
 
 Après l'import : **Paramètres → Automatisations et scènes → Blueprints**, puis créez l'automatisation.
 
-<details>
-<summary>Exemple : notification à chaque nouvelle perturbation</summary>
-
-```yaml
-alias: Palm Bus — nouvelle perturbation
-triggers:
-  - trigger: state
-    entity_id: event.palm_bus_blanchisserie_nouvelle_perturbation
-actions:
-  - action: notify.notify
-    data:
-      title: "⚠️ Palm Bus — ligne {{ trigger.to_state.attributes.ligne }}"
-      message: "{{ trigger.to_state.attributes.titre }}"
-```
-</details>
 
 ## 🗣️ Action `palmbus.get_departures`
 

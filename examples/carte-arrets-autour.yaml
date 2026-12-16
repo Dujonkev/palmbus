@@ -1,0 +1,40 @@
+# Carte « Palm Bus – Arrêts autour de moi » (cartes natives de Home Assistant uniquement).
+# Pour une entrée « Arrêts autour de moi » (Ajouter l'intégration → Palm Bus → Arrêts autour de moi).
+# Remplace « autour_de_moi » par le préfixe de tes entités (visible dans Paramètres → Entités).
+type: vertical-stack
+cards:
+  - type: heading
+    heading: 📍 Bus autour de moi
+    heading_style: title
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.autour_de_moi_arret_le_plus_proche
+        name: Arrêt le plus proche
+        icon: mdi:bus-stop
+      - type: tile
+        entity: sensor.autour_de_moi_prochain_bus_dans
+        name: Prochain bus dans
+        icon: mdi:bus-clock
+        color: green
+      - type: tile
+        entity: sensor.autour_de_moi_prochain_passage
+        name: Prochain passage
+        icon: mdi:bus
+      - type: tile
+        entity: sensor.autour_de_moi_perturbations
+        name: Perturbations
+        icon: mdi:alert
+        color: orange
+  - type: markdown
+    title: Prochains passages
+    content: |
+      {% set passages = state_attr('sensor.autour_de_moi_prochain_passage', 'prochains_passages') or [] %}
+      {% if passages | count == 0 %}Aucun passage prévu pour le moment.{% else %}
+      | Ligne | Direction | Arrêt | Dans |
+      |:-:|---|---|:-:|
+      {% for p in passages[:8] -%}
+      | **{{ p.ligne }}** | {{ p.direction }} | {{ p.nom_arret | default('—') }}{{ ' (' ~ p.distance_arret_m ~ ' m)' if p.distance_arret_m is defined else '' }} | {{ p.dans_minutes }} min {{ '🛰️' if p.temps_reel else '🕒' }} |
+      {% endfor %}{% endif %}

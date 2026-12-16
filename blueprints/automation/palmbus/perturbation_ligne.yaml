@@ -1,0 +1,56 @@
+blueprint:
+  name: Palm Bus – Perturbation sur ma ligne
+  description: >-
+    Prévient à chaque nouvelle perturbation sur les lignes qui t'intéressent
+    (travaux, déviation, arrêt non desservi…), avec le titre et le détail.
+  domain: automation
+  author: Dujonkev
+  source_url: https://github.com/Dujonkev/palmbus/blob/main/blueprints/automation/palmbus/perturbation_ligne.yaml
+  homeassistant:
+    min_version: 2024.11.0
+  input:
+    alert_event:
+      name: Événement « Nouvelle perturbation »
+      description: Créé par Palm Bus pour chaque arrêt suivi (event.<arret>_nouvelle_perturbation).
+      selector:
+        entity:
+          filter:
+            - integration: palmbus
+              domain: event
+    lines:
+      name: Lignes (facultatif)
+      description: Numéros séparés par des virgules (ex. « 2, 21 »). Vide = toutes les lignes de l'arrêt.
+      default: ""
+      selector:
+        text: {}
+    notify_device:
+      name: Téléphone à prévenir
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  lines: !input lines
+  wanted: "{{ lines | replace(' ', '') | lower }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input alert_event
+    not_from: [unavailable, unknown]
+    not_to: [unavailable, unknown]
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ wanted == '' or (trigger.to_state.attributes.ligne | string | lower) in wanted.split(',') }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "⚠️ Ligne {{ trigger.to_state.attributes.ligne }} : {{ trigger.to_state.attributes.titre }}"
+    message: "{{ trigger.to_state.attributes.description | default('', true) | truncate(250) }}"
+
+mode: queued
+max: 10

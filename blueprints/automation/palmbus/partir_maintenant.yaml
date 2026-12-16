@@ -1,0 +1,108 @@
+blueprint:
+  name: Palm Bus – C'est l'heure de partir
+  description: >-
+    Prévient quand il est temps de quitter la maison pour attraper le prochain
+    bus atteignable (capteur « Partir dans », qui tient compte du temps de marche
+    jusqu'à l'arrêt). Uniquement sur la plage horaire et les jours choisis.
+  domain: automation
+  author: Dujonkev
+  source_url: https://github.com/Dujonkev/palmbus/blob/main/blueprints/automation/palmbus/partir_maintenant.yaml
+  homeassistant:
+    min_version: 2024.11.0
+  input:
+    leave_sensor:
+      name: Capteur « Partir dans »
+      description: Créé par Palm Bus pour chaque arrêt suivi (sensor.<arret>_partir_dans).
+      selector:
+        entity:
+          filter:
+            - integration: palmbus
+              domain: sensor
+              device_class: duration
+    margin:
+      name: Prévenir quand il reste moins de (minutes)
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 15
+          unit_of_measurement: min
+          mode: slider
+    line:
+      name: Ligne (facultatif)
+      description: Ne prévenir que pour cette ligne (ex. « 2 »). Vide = toutes les lignes.
+      default: ""
+      selector:
+        text: {}
+    after:
+      name: À partir de
+      default: "06:30:00"
+      selector:
+        time: {}
+    before:
+      name: Jusqu'à
+      default: "09:00:00"
+      selector:
+        time: {}
+    weekdays:
+      name: Jours
+      default: [mon, tue, wed, thu, fri]
+      selector:
+        select:
+          multiple: true
+          mode: list
+          options:
+            - label: Lundi
+              value: mon
+            - label: Mardi
+              value: tue
+            - label: Mercredi
+              value: wed
+            - label: Jeudi
+              value: thu
+            - label: Vendredi
+              value: fri
+            - label: Samedi
+              value: sat
+            - label: Dimanche
+              value: sun
+    notify_device:
+      name: Téléphone à prévenir
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+
+variables:
+  leave_sensor: !input leave_sensor
+  wanted_line: !input line
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input leave_sensor
+    below: !input margin
+
+conditions:
+  - condition: time
+    after: !input after
+    before: !input before
+    weekday: !input weekdays
+  - condition: template
+    value_template: >-
+      {{ wanted_line == '' or (state_attr(leave_sensor, 'ligne') | string) == (wanted_line | string) }}
+
+actions:
+  - variables:
+      bus_time: >-
+        {% set t = as_datetime(state_attr(leave_sensor, 'horaire_estime')) %}
+        {{ as_local(t).strftime('%H:%M') if t is not none else '?' }}
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "🏃 C'est l'heure de partir !"
+    message: >-
+      Bus {{ state_attr(leave_sensor, 'ligne') }} vers {{ state_attr(leave_sensor, 'direction') }}
+      à {{ bus_time }}{{ ' (temps réel)' if state_attr(leave_sensor, 'temps_reel') else '' }}.
+      Pars dans {{ states(leave_sensor) | int(0) }} min.
+
+mode: single
