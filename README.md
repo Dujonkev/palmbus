@@ -31,7 +31,7 @@ Intégration **non officielle** pour le réseau **Palm Bus** (Cannes, Le Cannet,
 - [Arrêts autour de moi](#-arrêts-autour-de-moi)
 - [Bus en temps réel sur la carte](#-bus-en-temps-réel-sur-la-carte)
 - [Carte du réseau](#-carte-du-réseau-custompalmbus-carte)
-- [Carte « Prochains bus » prête à l'emploi](#-carte-prochains-bus-prête-à-lemploi)
+- [Carte « Prochains bus » prête à l'emploi](#-carte--prochains-bus--prête-à-lemploi)
 - [Automatisations et blueprints](#-automatisations-et-blueprints)
 - [Action `palmbus.get_departures`](#️-action-palmbusget_departures)
 - [Dépannage](#-dépannage)
@@ -49,7 +49,7 @@ Intégration **non officielle** pour le réseau **Palm Bus** (Cannes, Le Cannet,
 
    Recherchez votre arrêt (par exemple « Blanchisserie ») et choisissez les lignes à suivre.
 
-3. **Afficher** le capteur « Prochain bus dans » sur un tableau de bord, ou collez la [carte prête à l'emploi](#-carte-prochains-bus-prête-à-lemploi).
+3. **Afficher** le capteur « Prochain bus dans » sur un tableau de bord, ou collez la [carte prête à l'emploi](#-carte--prochains-bus--prête-à-lemploi).
 
 ## ✨ Fonctionnalités
 
@@ -101,6 +101,7 @@ Chaque arrêt crée :
 **Options** (bouton **Configurer** de l'arrêt) :
 - **Lignes suivies** : les capteurs des lignes retirées sont supprimés automatiquement.
 - **Temps de marche jusqu'à l'arrêt** : utilisé par « Partir dans », qui ignore les bus impossibles à attraper.
+- **Nombre de prochains passages** : taille de la liste `prochains_passages` du capteur « Prochain passage ».
 
 <details>
 <summary>Exemple d'attributs du capteur « Prochain passage »</summary>
@@ -142,7 +143,7 @@ prochains_passages:
 
 ## 📍 Arrêts autour de moi
 
-**Ajouter l'intégration → Palm Bus → Arrêts autour de moi** : choisissez une personne (ou un traceur), un rayon (400 m par défaut) et le nombre d'arrêts. L'intégration retient les arrêts les plus proches (les deux quais d'un arrêt comptent pour un) et fusionne leurs prochains passages, temps réel compris. Tout est recalculé dès que la position bouge de plus de 50 m.
+**Ajouter l'intégration → Palm Bus → Arrêts autour de moi** : choisissez une personne (ou un traceur), un rayon (400 m par défaut) et le nombre d'arrêts. Rayon et nombre d'arrêts restent modifiables avec **Configurer**. L'intégration retient les arrêts les plus proches (les deux quais d'un arrêt comptent pour un) et fusionne leurs prochains passages, temps réel compris. Tout est recalculé dès que la position bouge de plus de 50 m.
 
 Entités créées : **Prochain passage**, **Prochain bus dans**, **Perturbations** et **Arrêt le plus proche** (distance et arrêts retenus en attributs). Chaque passage indique son arrêt (`nom_arret`) et sa distance (`distance_arret_m`).
 
