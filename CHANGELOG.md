@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 1.9.0
+
+- **Reconfigurer** : changez d'arrêt, ou de personne suivie pour « Arrêts autour de moi », sans supprimer l'intégration. Les entités et les automatisations sont conservées ; le temps de marche est à régler pour le nouvel arrêt.
+
 ## 1.8.0
 
 - **Capteur « Dernier bus »** et blueprint pour être prévenu avant.

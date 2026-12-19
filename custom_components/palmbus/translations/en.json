@@ -51,6 +51,13 @@
           "radius": "Maximum straight-line distance to the stop.",
           "max_stops": "The closest stops are kept (both platforms of a stop count as one)."
         }
+      },
+      "reconfigure_nearby": {
+        "title": "Stops around me",
+        "description": "Choose who or what to follow.",
+        "data": {
+          "tracked_entity": "Person or device to follow"
+        }
       }
     },
     "error": {
@@ -61,7 +68,9 @@
     "abort": {
       "already_configured": "Already configured.",
       "cannot_connect": "Could not download Palm Bus data (transport.data.gouv.fr). Check Home Assistant's Internet connection and try again.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "reconfigure_successful": "The settings have been updated.",
+      "use_options": "Nothing to change here: use Configure to choose the lines."
     }
   },
   "options": {

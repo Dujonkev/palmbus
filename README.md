@@ -98,6 +98,8 @@ Chaque arrêt crée :
 | `sensor.<arret>_perturbations` | Nombre de perturbations en cours sur les lignes de l'arrêt |
 | `event.<arret>_nouvelle_perturbation` | Se déclenche à chaque **nouvelle** perturbation (ligne, titre, description) |
 
+**Changer d'arrêt** : menu ⋮ de l'entrée → **Reconfigurer**. Les entités et automatisations sont conservées.
+
 **Options** (bouton **Configurer** de l'arrêt) :
 - **Lignes suivies** : les capteurs des lignes retirées sont supprimés automatiquement.
 - **Temps de marche jusqu'à l'arrêt** : utilisé par « Partir dans », qui ignore les bus impossibles à attraper.

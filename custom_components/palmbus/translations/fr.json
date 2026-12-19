@@ -51,6 +51,13 @@
           "radius": "Distance à vol d'oiseau maximale jusqu'à l'arrêt.",
           "max_stops": "Les arrêts les plus proches sont retenus (les quais d'un même arrêt comptent pour un)."
         }
+      },
+      "reconfigure_nearby": {
+        "title": "Arrêts autour de moi",
+        "description": "Choisissez la personne ou l'appareil à suivre.",
+        "data": {
+          "tracked_entity": "Personne ou appareil à suivre"
+        }
       }
     },
     "error": {
@@ -61,7 +68,9 @@
     "abort": {
       "already_configured": "Déjà configuré.",
       "cannot_connect": "Impossible de télécharger les données Palm Bus (transport.data.gouv.fr). Vérifiez la connexion Internet de Home Assistant et réessayez.",
-      "unknown": "Erreur inattendue."
+      "unknown": "Erreur inattendue.",
+      "reconfigure_successful": "Les réglages ont été mis à jour.",
+      "use_options": "Rien à changer ici : utilisez « Configurer » pour choisir les lignes."
     }
   },
   "options": {

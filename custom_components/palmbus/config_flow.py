@@ -7,8 +7,14 @@ from typing import Any
 import aiohttp
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigEntry, OptionsFlow
+from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
+    ConfigEntry,
+    ConfigFlow,
+    OptionsFlow,
+)
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -87,6 +93,66 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(
             step_id="user", menu_options=["search", "nearby", "vehicles"]
         )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> Any:
+        """Changer l'arrêt ou la personne suivie sans recréer l'entrée."""
+        entry = self._get_reconfigure_entry()
+        mode = entry.data.get(CONF_MODE)
+        if mode == MODE_VEHICLES:
+            # Seules les lignes sont réglables, déjà dans « Configurer ».
+            return self.async_abort(reason="use_options")
+        if mode == MODE_NEARBY:
+            return await self.async_step_reconfigure_nearby()
+        return await self.async_step_search()
+
+    async def async_step_reconfigure_nearby(
+        self, user_input: dict[str, Any] | None = None
+    ) -> Any:
+        """Suivre une autre personne ou un autre appareil."""
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            entity_id = user_input[CONF_TRACKED_ENTITY]
+            await self.async_set_unique_id(f"nearby_{entity_id}")
+            self._abort_if_unique_id_configured()
+            state = self.hass.states.get(entity_id)
+            return self._async_update_entry(
+                title=f"Palm Bus autour de {state.name if state else entity_id}",
+                data={**entry.data, CONF_TRACKED_ENTITY: entity_id},
+                options=dict(entry.options),
+            )
+        return self.async_show_form(
+            step_id="reconfigure_nearby",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_TRACKED_ENTITY, default=entry.data[CONF_TRACKED_ENTITY]
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain=["person", "device_tracker", "zone"])
+                    )
+                }
+            ),
+        )
+
+    def _async_update_entry(
+        self, *, title: str, data: dict[str, Any], options: dict[str, Any]
+    ) -> Any:
+        """Met à jour l'entrée en gardant ses entités et son appareil."""
+        entry = self._get_reconfigure_entry()
+        registry = dr.async_get(self.hass)
+        for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+            if (DOMAIN, entry.unique_id) in device.identifiers:
+                registry.async_update_device(
+                    device.id, new_identifiers={(DOMAIN, self.unique_id)}
+                )
+        listening = bool(entry.update_listeners)
+        self.hass.config_entries.async_update_entry(
+            entry, unique_id=self.unique_id, title=title, data=data, options=options
+        )
+        if not listening:  # entrée en erreur : personne n'écoute la mise à jour
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason="reconfigure_successful")
 
     async def async_step_nearby(
         self, user_input: dict[str, Any] | None = None
@@ -252,22 +318,27 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
                 else selected_lines
             )
 
+            data = {
+                CONF_STOP_ID: self._selected_stop.stop_id,
+                CONF_STOP_NAME: self._selected_stop.name,
+                CONF_AVAILABLE_LINES: [
+                    {"route_id": r.route_id, "short_name": r.short_name}
+                    for r in self._available_routes
+                ],
+            }
+            options = {
+                CONF_LINE_FILTER: line_filter,
+                CONF_MAX_DEPARTURES: user_input.get(
+                    CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES
+                ),
+            }
+            if self.source == SOURCE_RECONFIGURE:
+                # Le temps de marche dépend de l'arrêt : il repart à zéro avec lui.
+                return self._async_update_entry(
+                    title=self._selected_stop.name, data=data, options=options
+                )
             return self.async_create_entry(
-                title=self._selected_stop.name,
-                data={
-                    CONF_STOP_ID: self._selected_stop.stop_id,
-                    CONF_STOP_NAME: self._selected_stop.name,
-                    CONF_AVAILABLE_LINES: [
-                        {"route_id": r.route_id, "short_name": r.short_name}
-                        for r in self._available_routes
-                    ],
-                },
-                options={
-                    CONF_LINE_FILTER: line_filter,
-                    CONF_MAX_DEPARTURES: user_input.get(
-                        CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES
-                    ),
-                },
+                title=self._selected_stop.name, data=data, options=options
             )
 
         line_options = [
