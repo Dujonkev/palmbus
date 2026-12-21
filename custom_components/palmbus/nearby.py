@@ -6,9 +6,11 @@ par nom (les deux quais d'un même arrêt comptent pour un) et les plus proches
 sont retenus. Leurs passages (théoriques corrigés par le temps réel) sont
 fusionnés et triés.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 import logging
 import math
 
@@ -28,6 +30,7 @@ from .coordinator import (
     _vehicles_from_trip_updates,
 )
 from .gtfs_static import GtfsStaticData, async_get_static_data
+from .repairs import async_clear_missing_tracked_entity, async_report_missing_tracked_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -144,15 +147,19 @@ class PalmBusNearbyCoordinator(PalmBusCoordinator):
         except Exception:  # pylint: disable=broad-except
             _LOGGER.debug("GTFS statique non rafraîchi, données en mémoire", exc_info=True)
 
+        state = self.hass.states.get(self.tracked_entity)
+        if state is None:
+            async_report_missing_tracked_entity(self.hass, self.config_entry, self.tracked_entity)
+        else:
+            async_clear_missing_tracked_entity(self.hass, self.config_entry)
+
         position = self._position()
         self._last_position = position
         if position is None:
             return PalmBusData(stop_name=self.stop_name, position_known=False)
 
         stops = find_nearby_stops(self.static_data, *position, self.radius, self.max_stops)
-        nearby = [
-            {"nom": s.name, "distance_m": s.distance, "ids": s.stop_ids} for s in stops
-        ]
+        nearby = [{"nom": s.name, "distance_m": s.distance, "ids": s.stop_ids} for s in stops]
         if not stops:
             return PalmBusData(stop_name=self.stop_name, nearby_stops=nearby)
 
@@ -171,7 +178,7 @@ class PalmBusNearbyCoordinator(PalmBusCoordinator):
         except Exception:  # pylint: disable=broad-except
             _LOGGER.debug("Flux des positions indisponible, ignoré", exc_info=True)
 
-        by_trip: dict[str, Departure] = {}
+        by_trip: dict[tuple[str, date], Departure] = {}
         try:
             # Une seule lecture de stop_times.txt pour tous les arrêts proches.
             await self.static_data.async_load_stop_times_many(
@@ -186,10 +193,11 @@ class PalmBusNearbyCoordinator(PalmBusCoordinator):
                         dep.stop_name = stop.name
                         dep.stop_distance = stop.distance
                         # Une course qui dessert deux arrêts proches : on garde
-                        # l'arrêt le plus proche.
-                        kept = by_trip.get(dep.trip_id)
+                        # l'arrêt le plus proche (sans confondre deux jours distincts).
+                        trip_key = (dep.trip_id, (dep.scheduled or dep.estimated).date())
+                        kept = by_trip.get(trip_key)
                         if kept is None or (kept.stop_distance or 0) > stop.distance:
-                            by_trip[dep.trip_id] = dep
+                            by_trip[trip_key] = dep
         except Exception as err:  # pylint: disable=broad-except
             raise UpdateFailed(f"Horaires Palm Bus indisponibles : {err}") from err
 

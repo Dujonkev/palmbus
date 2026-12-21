@@ -1,4 +1,5 @@
 """Tests d'installation complète : capteurs, carte des bus, diagnostics."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -30,7 +31,12 @@ def mock_feeds(aioclient_mock, trip_feed):
     aioclient_mock.get(
         GTFS_RT_TRIP_UPDATES_URL,
         content=trip_feed(
-            {"trip_id": "T1", "updates": [{"stop_id": "S1", "seq": 2, "time": "2026-11-25T07:08:00+00:00", "delay": 180}]}
+            {
+                "trip_id": "T1",
+                "updates": [
+                    {"stop_id": "S1", "seq": 2, "time": "2026-11-25T07:08:00+00:00", "delay": 180}
+                ],
+            }
         ),
     )
     aioclient_mock.get(GTFS_RT_ALERTS_URL, content=empty_feed())
@@ -115,7 +121,9 @@ async def test_line_sensors_follow_options(hass: HomeAssistant, mock_feeds, free
     registry = er.async_get(hass)
     assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_line_R21")
 
-    hass.config_entries.async_update_entry(entry, options={"line_filter": ["R2"], "max_departures": 5})
+    hass.config_entries.async_update_entry(
+        entry, options={"line_filter": ["R2"], "max_departures": 5}
+    )
     await hass.async_block_till_done()
 
     assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_line_R2")
@@ -283,7 +291,9 @@ async def test_new_alert_event(hass: HomeAssistant, mock_feeds, freezer) -> None
     freezer.move_to(NOW)
     entry = _stop_entry()
     await _setup(hass, entry)
-    event_id = er.async_get(hass).async_get_entity_id("event", DOMAIN, f"{entry.entry_id}_new_alert")
+    event_id = er.async_get(hass).async_get_entity_id(
+        "event", DOMAIN, f"{entry.entry_id}_new_alert"
+    )
     assert event_id
     assert hass.states.get(event_id).state == "unknown"
 
@@ -322,3 +332,106 @@ async def test_last_bus_respects_line_filter(hass: HomeAssistant, mock_feeds, fr
     await _setup(hass, entry)
     last = hass.states.get(_entity_id(hass, f"{entry.entry_id}_last_departure"))
     assert last.attributes.get("ligne") in (None, "2")
+
+
+async def test_new_entities_binary_sensors_delay_and_button(
+    hass: HomeAssistant, mock_feeds, freezer
+) -> None:
+    """Vérifie next_bus_delay, realtime_available, disruption_active et le bouton refresh_gtfs."""
+    freezer.move_to(NOW)
+    entry = _stop_entry()
+    await _setup(hass, entry)
+    registry = er.async_get(hass)
+
+    delay = hass.states.get(_entity_id(hass, f"{entry.entry_id}_next_bus_delay"))
+    assert delay.state == "3"
+    assert delay.attributes["unit_of_measurement"] == "min"
+    assert delay.attributes["state_class"] == "measurement"
+
+    alerts = hass.states.get(_entity_id(hass, f"{entry.entry_id}_alerts"))
+    assert alerts.attributes.get("unit_of_measurement") is None
+    assert alerts.attributes["state_class"] == "measurement"
+
+    rt_id = registry.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{entry.entry_id}_realtime_available"
+    )
+    assert rt_id
+    assert hass.states.get(rt_id).state == "on"
+
+    disruption_id = registry.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{entry.entry_id}_disruption_active"
+    )
+    assert disruption_id
+    assert hass.states.get(disruption_id).state == "off"
+
+    btn_id = registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_refresh_gtfs")
+    assert btn_id
+
+
+async def test_stop_departures_and_alerts_api_and_cold_public_lines(
+    hass: HomeAssistant, mock_feeds, hass_client, hass_client_no_auth
+) -> None:
+    """L'API /arret/{stop_id} et /perturbations répondent ; /lignes.geojson renvoie 503 à froid."""
+    await _setup(hass, _stop_entry())
+    client = await hass_client()
+
+    resp = await client.get("/api/palmbus/arret/S1")
+    assert resp.status == 200
+    payload = await resp.json()
+    assert payload["stop_id"] == "S1"
+    assert payload["nom"] == "Hôtel de Ville"
+
+    resp_404 = await client.get("/api/palmbus/arret/INCONNU")
+    assert resp_404.status == 404
+
+    resp_alerts = await client.get("/api/palmbus/perturbations")
+    assert resp_alerts.status == 200
+    assert "perturbations" in await resp_alerts.json()
+
+    # Si le cache statique n'est pas en mémoire, /lignes.geojson ne déclenche pas de téléchargement à froid.
+    hass.data.get(DOMAIN, {}).pop("static_gtfs", None)
+    anon = await hass_client_no_auth()
+    resp_cold = await anon.get("/api/palmbus/lignes.geojson")
+    assert resp_cold.status == 503
+
+
+async def test_get_departures_assist_summary_and_walk_filter(
+    hass: HomeAssistant, mock_feeds, freezer
+) -> None:
+    """L'action renvoie summary et filtre les bus atteignables selon walk_minutes."""
+    freezer.move_to(NOW)
+    entry = _stop_entry()
+    await _setup(hass, entry)
+
+    response = await hass.services.async_call(
+        DOMAIN,
+        "get_departures",
+        {
+            "config_entry_id": entry.entry_id,
+            "walk_minutes": 10,
+            "only_reachable": True,
+            "limit": 2,
+        },
+        blocking=True,
+        return_response=True,
+    )
+    assert response["summary"]
+    assert all(p["dans_minutes"] >= 10 for p in response["passages"])
+    assert all(p["atteignable"] is True for p in response["passages"])
+
+
+async def test_repair_issue_for_missing_stop(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    """Une réparation est créée si l'arrêt configuré n'existe plus dans le GTFS."""
+    from homeassistant.helpers import issue_registry as ir
+
+    freezer.move_to(NOW)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Arrêt supprimé",
+        unique_id="STOP_DISPARU",
+        data={"stop_id": "STOP_DISPARU", "stop_name": "Arrêt supprimé", "available_lines": []},
+        options={"line_filter": None, "max_departures": 5},
+    )
+    await _setup(hass, entry)
+    issue_reg = ir.async_get(hass)
+    assert issue_reg.async_get_issue(DOMAIN, f"stop_removed_{entry.entry_id}") is not None

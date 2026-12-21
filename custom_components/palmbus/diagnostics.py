@@ -1,4 +1,5 @@
 """Diagnostics Palm Bus (Paramètres → Appareils et services → Palm Bus → Télécharger les diagnostics)."""
+
 from __future__ import annotations
 
 from datetime import datetime, UTC

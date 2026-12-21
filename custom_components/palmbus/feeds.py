@@ -12,6 +12,7 @@ import asyncio
 from dataclasses import dataclass, field
 import time
 
+import aiohttp
 from google.transit import gtfs_realtime_pb2
 
 from homeassistant.core import HomeAssistant
@@ -20,7 +21,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import DOMAIN
 
 FEED_CACHE_TTL = 10.0
-FETCH_TIMEOUT = 20
+FETCH_TIMEOUT = aiohttp.ClientTimeout(total=20)
 
 _DATA_KEY = f"{DOMAIN}_feeds"
 
@@ -29,6 +30,13 @@ _DATA_KEY = f"{DOMAIN}_feeds"
 class _FeedCache:
     feeds: dict[str, tuple[float, gtfs_realtime_pb2.FeedMessage]] = field(default_factory=dict)
     locks: dict[str, asyncio.Lock] = field(default_factory=dict)
+
+
+def _parse_feed(content: bytes) -> gtfs_realtime_pb2.FeedMessage:
+    """Analyse un message protobuf GTFS-RT (exécuté hors boucle asyncio)."""
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.ParseFromString(content)
+    return feed
 
 
 async def async_get_feed(hass: HomeAssistant, url: str) -> gtfs_realtime_pb2.FeedMessage:
@@ -46,7 +54,6 @@ async def async_get_feed(hass: HomeAssistant, url: str) -> gtfs_realtime_pb2.Fee
         async with session.get(url, timeout=FETCH_TIMEOUT) as resp:
             resp.raise_for_status()
             content = await resp.read()
-        feed = gtfs_realtime_pb2.FeedMessage()
-        feed.ParseFromString(content)
+        feed = await hass.async_add_executor_job(_parse_feed, content)
         cache.feeds[url] = (time.monotonic(), feed)
         return feed

@@ -3,7 +3,7 @@
     "step": {
       "stop": {
         "title": "Choisir l'arrêt",
-        "description": "Plusieurs arrêts correspondent à votre recherche. Sélectionnez le bon.",
+        "description": "Plusieurs arrêts correspondent à votre recherche. Sélectionnez le bon quai et la bonne direction.",
         "data": {
           "stop_id": "Arrêt"
         }
@@ -85,7 +85,7 @@
           "walk_minutes": "Temps de marche jusqu'à l'arrêt"
         },
         "data_description": {
-          "walk_minutes": "Utilisé par le capteur « Partir dans » : les bus qui passent avant ton arrivée sont ignorés."
+          "walk_minutes": "Utilisé par le capteur « Partir dans » : les bus qui passent avant votre arrivée sont ignorés."
         }
       }
     }
@@ -101,6 +101,9 @@
       "minutes_until": {
         "name": "Prochain bus dans"
       },
+      "next_bus_delay": {
+        "name": "Retard du prochain bus"
+      },
       "line_next_departure": {
         "name": "Prochain passage ligne {line}"
       },
@@ -112,6 +115,24 @@
       },
       "last_departure": {
         "name": "Dernier bus"
+      }
+    },
+    "binary_sensor": {
+      "realtime_available": {
+        "name": "Flux temps réel"
+      },
+      "disruption_active": {
+        "name": "Perturbation en cours"
+      }
+    },
+    "button": {
+      "refresh_gtfs": {
+        "name": "Actualiser les données GTFS"
+      }
+    },
+    "device_tracker": {
+      "bus": {
+        "name": "Bus {vehicle_id}"
       }
     },
     "event": {
@@ -130,7 +151,7 @@
   "services": {
     "get_departures": {
       "name": "Prochains passages",
-      "description": "Renvoie les prochains passages à un arrêt suivi (temps réel si disponible).",
+      "description": "Renvoie les prochains passages à un arrêt suivi (temps réel si disponible) ainsi qu'un résumé pour l'assistant vocal.",
       "fields": {
         "config_entry_id": {
           "name": "Arrêt",
@@ -143,6 +164,14 @@
         "limit": {
           "name": "Nombre de passages",
           "description": "Nombre maximum de passages renvoyés."
+        },
+        "walk_minutes": {
+          "name": "Temps de marche",
+          "description": "Temps de marche jusqu'à l'arrêt en minutes (facultatif ; reprend le réglage de l'arrêt si « Bus atteignables uniquement » est activé)."
+        },
+        "only_reachable": {
+          "name": "Bus atteignables uniquement",
+          "description": "Ignore les bus qui passent avant votre arrivée à l'arrêt."
         }
       }
     }
@@ -156,6 +185,19 @@
     },
     "entry_not_loaded": {
       "message": "Cet arrêt n'est pas chargé pour le moment."
+    },
+    "gtfs_refresh_failed": {
+      "message": "Impossible d'actualiser les données GTFS statiques Palm Bus depuis transport.data.gouv.fr."
+    }
+  },
+  "issues": {
+    "stop_removed": {
+      "title": "Arrêt Palm Bus introuvable dans les horaires",
+      "description": "L'arrêt configuré « {stop_name} » ({stop_id}) n'apparaît plus dans le dernier fichier GTFS Palm Bus. Utilisez « Reconfigurer » sur l'entrée pour sélectionner le nouvel arrêt."
+    },
+    "tracked_entity_missing": {
+      "title": "Entité suivie introuvable",
+      "description": "L'entité « {entity_id} » suivie par « {entry_title} » n'existe plus. Utilisez « Reconfigurer » sur l'entrée pour choisir une autre personne, un autre traceur ou une autre zone."
     }
   }
 }

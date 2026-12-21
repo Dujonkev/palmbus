@@ -1,4 +1,5 @@
 """Config flow pour Palm Bus."""
+
 from __future__ import annotations
 
 import logging
@@ -52,7 +53,13 @@ from .const import (
     MODE_VEHICLES,
     VEHICLES_UNIQUE_ID,
 )
-from .gtfs_static import GtfsStaticData, RouteInfo, StopInfo, async_get_static_data
+from .gtfs_static import (
+    GtfsStaticData,
+    RouteInfo,
+    StopInfo,
+    async_get_static_data,
+    get_cached_static_data,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,7 +78,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> PalmBusOptionsFlow:
-        return PalmBusOptionsFlow(config_entry)
+        return PalmBusOptionsFlow()
 
     async def _async_ensure_static_data(self) -> str | None:
         """Charge le GTFS statique. Retourne un code d'erreur en cas d'échec."""
@@ -86,17 +93,11 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             return "unknown"
         return None
 
-    async def async_step_user(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> Any:
         """Choix : suivre un arrêt, ou afficher les bus sur la carte."""
-        return self.async_show_menu(
-            step_id="user", menu_options=["search", "nearby", "vehicles"]
-        )
+        return self.async_show_menu(step_id="user", menu_options=["search", "nearby", "vehicles"])
 
-    async def async_step_reconfigure(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> Any:
         """Changer l'arrêt ou la personne suivie sans recréer l'entrée."""
         entry = self._get_reconfigure_entry()
         mode = entry.data.get(CONF_MODE)
@@ -107,9 +108,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self.async_step_reconfigure_nearby()
         return await self.async_step_search()
 
-    async def async_step_reconfigure_nearby(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_reconfigure_nearby(self, user_input: dict[str, Any] | None = None) -> Any:
         """Suivre une autre personne ou un autre appareil."""
         entry = self._get_reconfigure_entry()
         if user_input is not None:
@@ -143,9 +142,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
         registry = dr.async_get(self.hass)
         for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
             if (DOMAIN, entry.unique_id) in device.identifiers:
-                registry.async_update_device(
-                    device.id, new_identifiers={(DOMAIN, self.unique_id)}
-                )
+                registry.async_update_device(device.id, new_identifiers={(DOMAIN, self.unique_id)})
         listening = bool(entry.update_listeners)
         self.hass.config_entries.async_update_entry(
             entry, unique_id=self.unique_id, title=title, data=data, options=options
@@ -154,9 +151,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
         return self.async_abort(reason="reconfigure_successful")
 
-    async def async_step_nearby(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_nearby(self, user_input: dict[str, Any] | None = None) -> Any:
         """Prochains passages aux arrêts proches d'une personne ou d'un traceur."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -191,9 +186,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_vehicles(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_vehicles(self, user_input: dict[str, Any] | None = None) -> Any:
         """Carte des bus en temps réel (une seule entrée possible)."""
         await self.async_set_unique_id(VEHICLES_UNIQUE_ID)
         self._abort_if_unique_id_configured()
@@ -236,9 +229,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         )
 
-    async def async_step_search(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_search(self, user_input: dict[str, Any] | None = None) -> Any:
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -262,9 +253,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"example": "Hôtel de Ville"},
         )
 
-    async def async_step_stop(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_stop(self, user_input: dict[str, Any] | None = None) -> Any:
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -276,9 +265,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
 
             assert self._static_data is not None
             try:
-                self._available_routes = await self._static_data.async_load_routes_for_stop(
-                    stop_id
-                )
+                self._available_routes = await self._static_data.async_load_routes_for_stop(stop_id)
             except Exception:  # pylint: disable=broad-except
                 _LOGGER.exception(
                     "Impossible de déterminer les lignes desservant l'arrêt %s", stop_id
@@ -287,9 +274,21 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
 
             return await self.async_step_lines()
 
+        assert self._static_data is not None
+        try:
+            await self._static_data.async_load_stop_times_many(self._matches.keys())
+        except Exception:  # pylint: disable=broad-except
+            _LOGGER.debug(
+                "Aperçu des lignes/directions indisponible pour la sélection d'arrêt",
+                exc_info=True,
+            )
+
         options = [
-            SelectOptionDict(value=stop.stop_id, label=f"{stop.name} ({stop.stop_id})")
-            for stop in sorted(self._matches.values(), key=lambda s: s.name)
+            SelectOptionDict(
+                value=stop.stop_id,
+                label=self._static_data.format_stop_label(stop),
+            )
+            for stop in sorted(self._matches.values(), key=lambda s: (s.name, s.stop_id))
         ]
         return self.async_show_form(
             step_id="stop",
@@ -303,9 +302,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_lines(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
+    async def async_step_lines(self, user_input: dict[str, Any] | None = None) -> Any:
         assert self._selected_stop is not None
 
         if user_input is not None:
@@ -328,9 +325,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
             }
             options = {
                 CONF_LINE_FILTER: line_filter,
-                CONF_MAX_DEPARTURES: user_input.get(
-                    CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES
-                ),
+                CONF_MAX_DEPARTURES: user_input.get(CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES),
             }
             if self.source == SOURCE_RECONFIGURE:
                 # Le temps de marche dépend de l'arrêt : il repart à zéro avec lui.
@@ -355,9 +350,7 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
                     mode=SelectSelectorMode.LIST,
                 )
             )
-        schema_dict[
-            vol.Optional(CONF_MAX_DEPARTURES, default=DEFAULT_MAX_DEPARTURES)
-        ] = vol.All(
+        schema_dict[vol.Optional(CONF_MAX_DEPARTURES, default=DEFAULT_MAX_DEPARTURES)] = vol.All(
             vol.Coerce(int), vol.Range(min=MIN_MAX_DEPARTURES, max=MAX_MAX_DEPARTURES)
         )
 
@@ -371,16 +364,31 @@ class PalmBusConfigFlow(ConfigFlow, domain=DOMAIN):
 class PalmBusOptionsFlow(OptionsFlow):
     """Permet d'ajuster le filtre de lignes et le nombre de passages affichés."""
 
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        self._config_entry = config_entry
+    def _available_lines(self) -> list[dict[str, str]]:
+        """Retourne les lignes disponibles (fraîches depuis le GTFS si en mémoire)."""
+        stored: list[dict[str, str]] = list(self.config_entry.data.get(CONF_AVAILABLE_LINES, []))
+        static = get_cached_static_data(self.hass)
+        if static is None:
+            return stored
+        mode = self.config_entry.data.get(CONF_MODE)
+        if mode == MODE_VEHICLES:
+            routes = static.all_routes()
+            if routes:
+                return [{"route_id": r.route_id, "short_name": r.short_name} for r in routes]
+            return stored
+        if mode != MODE_NEARBY:
+            stop_id = self.config_entry.data.get(CONF_STOP_ID)
+            if stop_id:
+                routes = static.routes_for_stop_id(stop_id)
+                if routes:
+                    return [{"route_id": r.route_id, "short_name": r.short_name} for r in routes]
+        return stored
 
-    async def async_step_init(
-        self, user_input: dict[str, Any] | None = None
-    ) -> Any:
-        available_lines = self._config_entry.data.get(CONF_AVAILABLE_LINES, [])
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
+        available_lines = self._available_lines()
 
-        is_vehicles = self._config_entry.data.get(CONF_MODE) == MODE_VEHICLES
-        is_nearby = self._config_entry.data.get(CONF_MODE) == MODE_NEARBY
+        is_vehicles = self.config_entry.data.get(CONF_MODE) == MODE_VEHICLES
+        is_nearby = self.config_entry.data.get(CONF_MODE) == MODE_NEARBY
 
         if user_input is not None:
             selected_lines = user_input.get(CONF_LINE_FILTER) or []
@@ -408,18 +416,14 @@ class PalmBusOptionsFlow(OptionsFlow):
                     CONF_MAX_DEPARTURES: user_input.get(
                         CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES
                     ),
-                    CONF_WALK_MINUTES: int(
-                        user_input.get(CONF_WALK_MINUTES, DEFAULT_WALK_MINUTES)
-                    ),
+                    CONF_WALK_MINUTES: int(user_input.get(CONF_WALK_MINUTES, DEFAULT_WALK_MINUTES)),
                 }
             )
 
-        current_filter = self._config_entry.options.get(CONF_LINE_FILTER) or [
+        current_filter = self.config_entry.options.get(CONF_LINE_FILTER) or [
             line["route_id"] for line in available_lines
         ]
-        current_max = self._config_entry.options.get(
-            CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES
-        )
+        current_max = self.config_entry.options.get(CONF_MAX_DEPARTURES, DEFAULT_MAX_DEPARTURES)
 
         line_options = [
             SelectOptionDict(value=line["route_id"], label=line["short_name"])
@@ -428,9 +432,7 @@ class PalmBusOptionsFlow(OptionsFlow):
 
         schema_dict: dict[Any, Any] = {}
         if line_options:
-            schema_dict[
-                vol.Optional(CONF_LINE_FILTER, default=current_filter)
-            ] = SelectSelector(
+            schema_dict[vol.Optional(CONF_LINE_FILTER, default=current_filter)] = SelectSelector(
                 SelectSelectorConfig(
                     options=line_options,
                     multiple=True,
@@ -440,8 +442,8 @@ class PalmBusOptionsFlow(OptionsFlow):
         if is_nearby:
             schema_dict.update(
                 _nearby_schema(
-                    self._config_entry.options.get(CONF_RADIUS, DEFAULT_RADIUS),
-                    self._config_entry.options.get(CONF_MAX_STOPS, DEFAULT_MAX_STOPS),
+                    self.config_entry.options.get(CONF_RADIUS, DEFAULT_RADIUS),
+                    self.config_entry.options.get(CONF_MAX_STOPS, DEFAULT_MAX_STOPS),
                 )
             )
         if not is_vehicles:
@@ -452,13 +454,14 @@ class PalmBusOptionsFlow(OptionsFlow):
             schema_dict[
                 vol.Optional(
                     CONF_WALK_MINUTES,
-                    default=self._config_entry.options.get(
-                        CONF_WALK_MINUTES, DEFAULT_WALK_MINUTES
-                    ),
+                    default=self.config_entry.options.get(CONF_WALK_MINUTES, DEFAULT_WALK_MINUTES),
                 )
             ] = NumberSelector(
                 NumberSelectorConfig(
-                    min=0, max=60, step=1, unit_of_measurement="min",
+                    min=0,
+                    max=60,
+                    step=1,
+                    unit_of_measurement="min",
                     mode=NumberSelectorMode.BOX,
                 )
             )

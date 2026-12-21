@@ -1,16 +1,21 @@
-"""Capteurs Palm Bus : prochains passages, minutes restantes, lignes et perturbations."""
+"""Capteurs Palm Bus : prochains passages, minutes restantes, retards, lignes et perturbations."""
+
 from __future__ import annotations
 
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 import math
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PalmBusConfigEntry
@@ -39,9 +44,9 @@ from .const import (
     DOMAIN,
     MANUFACTURER,
     MODE_NEARBY,
+    sanitize_hex_color,
 )
 from .coordinator import Departure, PalmBusCoordinator
-
 
 # Les entités lisent les données du coordinateur : pas de limite de parallélisme.
 PARALLEL_UPDATES = 0
@@ -54,13 +59,14 @@ LINE_DEPARTURES_IN_ATTRIBUTES = 3
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: PalmBusConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Crée les capteurs pour cette entrée de configuration."""
     coordinator: PalmBusCoordinator = entry.runtime_data
     entities: list[SensorEntity] = [
         PalmBusNextDepartureSensor(coordinator, entry),
         PalmBusMinutesSensor(coordinator, entry),
+        PalmBusNextBusDelaySensor(coordinator, entry),
         PalmBusAlertsSensor(coordinator, entry),
     ]
     if entry.data.get(CONF_MODE) == MODE_NEARBY:
@@ -122,7 +128,7 @@ def _departure_attrs(dep: Departure, *, with_line: bool = True) -> dict[str, Any
             ATTR_ESTIMATED_TIME: dep.estimated.isoformat(),
             ATTR_REALTIME: dep.realtime,
             ATTR_DELAY: dep.delay_minutes,
-            ATTR_ROUTE_COLOR: f"#{dep.color}" if dep.color else None,
+            ATTR_ROUTE_COLOR: sanitize_hex_color(dep.color, default=None),
             ATTR_BUS: dep.vehicle,
         }
     )
@@ -149,7 +155,9 @@ class _PalmBusSensor(CoordinatorEntity[PalmBusCoordinator], SensorEntity):
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry, key: str) -> None:
+    def __init__(
+        self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry, key: str
+    ) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_device_info = _device_info(coordinator)
@@ -206,6 +214,7 @@ class PalmBusMinutesSensor(_PalmBusSensor):
 
     _attr_translation_key = "minutes_until"
     _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_suggested_display_precision = 0
 
@@ -231,6 +240,37 @@ class PalmBusMinutesSensor(_PalmBusSensor):
         }
 
 
+class PalmBusNextBusDelaySensor(_PalmBusSensor):
+    """Retard (en minutes) du prochain bus à l'arrêt suivi (None si inconnu)."""
+
+    _attr_translation_key = "next_bus_delay"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry) -> None:
+        super().__init__(coordinator, entry, "next_bus_delay")
+
+    @property
+    def native_value(self) -> int | None:
+        departures = self._departures
+        return departures[0].delay_minutes if departures else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        departures = self._departures
+        if not departures:
+            return {}
+        first = departures[0]
+        return {
+            ATTR_LINE: first.line,
+            ATTR_HEADSIGN: first.headsign,
+            ATTR_REALTIME: first.realtime,
+            ATTR_BUS: first.vehicle,
+        }
+
+
 class PalmBusLeaveInSensor(_PalmBusSensor):
     """Minutes avant de devoir partir pour attraper le prochain bus atteignable.
 
@@ -240,6 +280,7 @@ class PalmBusLeaveInSensor(_PalmBusSensor):
 
     _attr_translation_key = "leave_in"
     _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_suggested_display_precision = 0
 
@@ -249,7 +290,10 @@ class PalmBusLeaveInSensor(_PalmBusSensor):
 
     @property
     def _target(self) -> Departure | None:
-        for dep in self._departures:
+        data = self.coordinator.data
+        if not data:
+            return None
+        for dep in data.all_departures:
             if _minutes_until(dep.estimated) >= self._walk:
                 return dep
         return None
@@ -341,7 +385,10 @@ class PalmBusLineSensor(_PalmBusSensor):
             **_bus_position(departures[0]),
             ATTR_MINUTES: _minutes_until(departures[0].estimated),
             ATTR_NEXT_DEPARTURES: [
-                {**_departure_attrs(dep, with_line=False), ATTR_MINUTES: _minutes_until(dep.estimated)}
+                {
+                    **_departure_attrs(dep, with_line=False),
+                    ATTR_MINUTES: _minutes_until(dep.estimated),
+                }
                 for dep in departures[:LINE_DEPARTURES_IN_ATTRIBUTES]
             ],
         }
@@ -351,7 +398,7 @@ class PalmBusAlertsSensor(_PalmBusSensor):
     """Nombre de perturbations en cours sur les lignes / l'arrêt suivis."""
 
     _attr_translation_key = "alerts"
-    _attr_native_unit_of_measurement = "perturbation(s)"
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinator: PalmBusCoordinator, entry: PalmBusConfigEntry) -> None:
         super().__init__(coordinator, entry, "alerts")
@@ -365,11 +412,21 @@ class PalmBusAlertsSensor(_PalmBusSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         alerts = data.alerts if data else []
+        affected_lines = sorted(
+            {
+                line
+                for alert in alerts
+                for line in (alert.lines or ((alert.line,) if alert.line else ()))
+            }
+        )
         return {
-            ATTR_LINES: sorted({a.line for a in alerts if a.line}),
+            ATTR_LINES: affected_lines,
             ATTR_ALERTS: [
                 {
                     ATTR_LINE: alert.line,
+                    ATTR_LINES: list(alert.lines)
+                    if alert.lines
+                    else ([alert.line] if alert.line else []),
                     "titre": alert.header,
                     "description": alert.description,
                 }
@@ -399,8 +456,6 @@ class PalmBusNearbyStopsSensor(_PalmBusSensor):
         stops = data.nearby_stops if data else []
         return {
             ATTR_STOP_DISTANCE: stops[0]["distance_m"] if stops else None,
-            ATTR_NEARBY_STOPS: [
-                {"nom": s["nom"], "distance_m": s["distance_m"]} for s in stops
-            ],
+            ATTR_NEARBY_STOPS: [{"nom": s["nom"], "distance_m": s["distance_m"]} for s in stops],
             "position_connue": bool(data and data.position_known),
         }

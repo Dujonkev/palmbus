@@ -1,8 +1,10 @@
 """Bus Palm Bus en temps réel sur la carte de Home Assistant."""
+
 from __future__ import annotations
 
 import base64
 from html import escape
+import re
 import time
 from typing import Any
 
@@ -10,9 +12,10 @@ from homeassistant.components.device_tracker import SourceType, TrackerEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from . import PalmBusConfigEntry
 from .const import (
     ATTR_BEARING,
     ATTR_HEADSIGN,
@@ -23,9 +26,12 @@ from .const import (
     ATTR_STATUS,
     ATTR_STOP,
     ATTR_VEHICLE,
+    DEFAULT_ROUTE_COLOR,
+    DEFAULT_ROUTE_TEXT_COLOR,
     DOMAIN,
     MANUFACTURER,
     VEHICLE_STALE_AFTER,
+    sanitize_hex_color,
 )
 from .vehicles import PalmBusVehiclesCoordinator, Vehicle
 
@@ -36,8 +42,8 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry,
-    async_add_entities: AddEntitiesCallback,
+    entry: PalmBusConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Crée une entité par bus, au fur et à mesure qu'ils apparaissent dans le flux.
 
@@ -85,13 +91,13 @@ def _marker(
 ) -> str:
     """Icône SVG en data URI : bus vu du dessus orienté selon son cap,
     pastille de ligne (couleur officielle) et numéro du véhicule."""
-    fill = f"#{color}" if color else "#0a5aa6"
-    text = f"#{text_color}" if text_color else "#ffffff"
+    fill = sanitize_hex_color(color, DEFAULT_ROUTE_COLOR) or DEFAULT_ROUTE_COLOR
+    text = sanitize_hex_color(text_color, DEFAULT_ROUTE_TEXT_COLOR) or DEFAULT_ROUTE_TEXT_COLOR
     label = escape(line[:3])
     veh = escape(vehicle[:4])
     line_size = 20 if len(label) <= 2 else 15
     angle = round((bearing or 0) / 15) * 15 % 360  # pas de 15° : limite les changements d'image
-    uid = f"{label}{angle}".replace(" ", "")
+    uid = re.sub(r"[^A-Za-z0-9_-]", "", f"{line[:3]}{angle}") or f"a{angle}"
     bus = (
         "<defs>"
         # carrosserie : dégradé latéral (effet de volume)
@@ -164,13 +170,16 @@ class PalmBusVehicle(CoordinatorEntity[PalmBusVehiclesCoordinator], TrackerEntit
     """Un bus du réseau, positionné sur la carte."""
 
     _attr_has_entity_name = True
+    _attr_translation_key = "bus"
     _attr_icon = "mdi:bus"
 
-    def __init__(self, coordinator: PalmBusVehiclesCoordinator, entry_id: str, vehicle_id: str) -> None:
+    def __init__(
+        self, coordinator: PalmBusVehiclesCoordinator, entry_id: str, vehicle_id: str
+    ) -> None:
         super().__init__(coordinator)
         self._vehicle_id = vehicle_id
         self._attr_unique_id = f"{entry_id}_vehicle_{vehicle_id}"
-        self._attr_name = f"Bus {vehicle_id}"
+        self._attr_translation_placeholders = {"vehicle_id": vehicle_id}
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, "vehicles")},
             name="Palm Bus – Bus en temps réel",
@@ -215,7 +224,9 @@ class PalmBusVehicle(CoordinatorEntity[PalmBusVehiclesCoordinator], TrackerEntit
         vehicle = self._vehicle
         if vehicle is None:
             return None
-        return _marker(vehicle.line, vehicle.color, vehicle.text_color, vehicle.bearing, vehicle.label)
+        return _marker(
+            vehicle.line, vehicle.color, vehicle.text_color, vehicle.bearing, vehicle.label
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -230,6 +241,6 @@ class PalmBusVehicle(CoordinatorEntity[PalmBusVehiclesCoordinator], TrackerEntit
             ATTR_STOP: vehicle.stop_name,
             ATTR_SPEED: vehicle.speed_kmh,
             ATTR_BEARING: vehicle.bearing,
-            ATTR_ROUTE_COLOR: f"#{vehicle.color}" if vehicle.color else None,
+            ATTR_ROUTE_COLOR: sanitize_hex_color(vehicle.color, default=None),
             ATTR_LAST_REPORT: vehicle.reported_at.isoformat() if vehicle.reported_at else None,
         }

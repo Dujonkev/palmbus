@@ -1,4 +1,5 @@
 """Tests du config flow (ajout d'un arrêt)."""
+
 from __future__ import annotations
 
 from unittest.mock import patch
@@ -24,8 +25,12 @@ async def test_add_stop(hass: HomeAssistant, aioclient_mock) -> None:
     )
     assert result["type"] is FlowResultType.MENU
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel de"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "search"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"query": "hotel de"}
+    )
     assert result["step_id"] == "stop"
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"stop_id": "S1"})
@@ -49,7 +54,9 @@ async def test_no_stop_found(hass: HomeAssistant, aioclient_mock) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "search"}
+    )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "zzz"})
     assert result["errors"] == {"base": "no_stops_found"}
 
@@ -59,7 +66,9 @@ async def test_search_cannot_connect(hass: HomeAssistant, aioclient_mock) -> Non
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "search"}
+    )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel"})
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
@@ -69,12 +78,16 @@ async def test_search_unexpected_error(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "search"}
+    )
     with patch(
         "custom_components.palmbus.config_flow.async_get_static_data",
         side_effect=RuntimeError("boom"),
     ):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"query": "hotel"}
+        )
     assert result["errors"] == {"base": "unknown"}
 
 
@@ -84,8 +97,12 @@ async def test_stop_already_configured(hass: HomeAssistant, aioclient_mock) -> N
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel de"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "search"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"query": "hotel de"}
+    )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"stop_id": "S1"})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
@@ -96,8 +113,12 @@ async def test_add_all_lines_means_no_filter(hass: HomeAssistant, aioclient_mock
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "search"})
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"query": "hotel de"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "search"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"query": "hotel de"}
+    )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"stop_id": "S1"})
     with patch("custom_components.palmbus.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
@@ -112,12 +133,16 @@ async def test_add_vehicles_map(hass: HomeAssistant, aioclient_mock) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "vehicles"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "vehicles"}
+    )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "vehicles"
 
     with patch("custom_components.palmbus.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"line_filter": ["R21"]})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"line_filter": ["R21"]}
+        )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["mode"] == "vehicles"
     assert result["options"] == {"line_filter": ["R21"]}
@@ -126,7 +151,9 @@ async def test_add_vehicles_map(hass: HomeAssistant, aioclient_mock) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "vehicles"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "vehicles"}
+    )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
 
@@ -136,7 +163,9 @@ async def test_vehicles_cannot_connect(hass: HomeAssistant, aioclient_mock) -> N
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "vehicles"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "vehicles"}
+    )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "cannot_connect"
 

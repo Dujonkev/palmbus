@@ -4,6 +4,7 @@ Prochains passages en temps réel à un arrêt, à partir des données GTFS /
 GTFS-RT ouvertes publiées sur transport.data.gouv.fr. Aucune clé d'API
 n'est nécessaire.
 """
+
 from __future__ import annotations
 
 import logging
@@ -37,15 +38,23 @@ from .coordinator import PalmBusCoordinator
 from .frontend import async_register_frontend
 from .gtfs_static import async_get_static_data
 from .nearby import PalmBusNearbyCoordinator
+from .repairs import async_clear_entry_issues
 from .services import async_setup_services
 from .vehicles import PalmBusVehiclesCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.EVENT]
-VEHICLE_PLATFORMS: list[Platform] = [Platform.DEVICE_TRACKER]
+PLATFORMS: list[Platform] = [
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.EVENT,
+    Platform.BUTTON,
+]
+VEHICLE_PLATFORMS: list[Platform] = [Platform.DEVICE_TRACKER, Platform.BUTTON]
 
-PalmBusConfigEntry = ConfigEntry[PalmBusCoordinator | PalmBusVehiclesCoordinator]
+PalmBusConfigEntry = ConfigEntry[
+    PalmBusCoordinator | PalmBusNearbyCoordinator | PalmBusVehiclesCoordinator
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -125,6 +134,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: PalmBusConfigEntry) -> b
 async def async_unload_entry(hass: HomeAssistant, entry: PalmBusConfigEntry) -> bool:
     """Décharge une entrée de configuration Palm Bus."""
     return await hass.config_entries.async_unload_platforms(entry, _platforms(entry))
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: PalmBusConfigEntry) -> None:
+    """Nettoie les réparations liées à une entrée supprimée."""
+    async_clear_entry_issues(hass, entry.entry_id)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: PalmBusConfigEntry) -> None:

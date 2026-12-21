@@ -7,6 +7,9 @@
       "minutes_until": {
         "default": "mdi:timer-sand"
       },
+      "next_bus_delay": {
+        "default": "mdi:clock-alert-outline"
+      },
       "line_next_departure": {
         "default": "mdi:bus-stop"
       },
@@ -24,6 +27,30 @@
       },
       "last_departure": {
         "default": "mdi:weather-night"
+      }
+    },
+    "binary_sensor": {
+      "realtime_available": {
+        "default": "mdi:access-point-network-off",
+        "state": {
+          "on": "mdi:access-point-network"
+        }
+      },
+      "disruption_active": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "on": "mdi:alert-outline"
+        }
+      }
+    },
+    "button": {
+      "refresh_gtfs": {
+        "default": "mdi:database-refresh"
+      }
+    },
+    "device_tracker": {
+      "bus": {
+        "default": "mdi:bus"
       }
     },
     "event": {
