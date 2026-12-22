@@ -2,7 +2,7 @@
 
 Le fichier GTFS statique sert à :
 - rechercher un arrêt par son nom (config flow) ;
-- lister les lignes qui desservent un arrêt donné (config flow) ;
+- lister les lignes et directions qui desservent un arrêt donné (config flow) ;
 - retrouver le nom court d'une ligne, sa couleur et la destination
   (trip_headsign) d'une course pour l'affichage ;
 - calculer les horaires théoriques d'un arrêt suivi, utilisés en secours
@@ -13,18 +13,22 @@ jamais chargé en entier. Pour chaque arrêt suivi, on n'en extrait qu'une
 fois (par version du GTFS) les quelques milliers de lignes qui le
 concernent, dans un executor.
 """
+
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
+from collections.abc import Iterable
 import csv
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 import io
+import json
 import logging
 import os
 import time
+import unicodedata
 import zipfile
-from collections.abc import Iterable
-from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -32,7 +36,18 @@ import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN, MAX_SEARCH_RESULTS, STATIC_DATA_MAX_AGE, STATIC_GTFS_URL, TIMEZONE
+from .const import (
+    DEFAULT_ROUTE_COLOR,
+    DEFAULT_ROUTE_TEXT_COLOR,
+    DOMAIN,
+    MAX_SEARCH_RESULTS,
+    STATIC_DATA_MAX_AGE,
+    STATIC_GTFS_URL,
+    STATIC_REFRESH_RETRY_INTERVAL,
+    STOP_TIMES_CACHE_MAX_SIZE,
+    TIMEZONE,
+    sanitize_hex_color,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -109,10 +124,16 @@ class GtfsStaticData:
     # service_id -> {date: True (ajouté) / False (supprimé)}
     calendar_dates: dict[str, dict[date, bool]] = field(default_factory=dict)
     fetched_at: float = 0.0
+    last_attempt_at: float = 0.0
     _zip_path: str | None = field(default=None, repr=False)
-    _trip_ids_cache: dict[str, set[str]] = field(default_factory=dict, repr=False)
-    _stop_times_cache: dict[str, list[StopTime]] = field(default_factory=dict, repr=False)
+    _trip_ids_cache: OrderedDict[str, set[str]] = field(default_factory=OrderedDict, repr=False)
+    _stop_times_cache: OrderedDict[str, list[StopTime]] = field(
+        default_factory=OrderedDict, repr=False
+    )
     _network_cache: dict | None = field(default=None, repr=False)
+    _network_json_bytes: bytes | None = field(default=None, repr=False)
+    _public_lines_features: list[dict] | None = field(default=None, repr=False)
+    _public_lines_json_bytes: bytes | None = field(default=None, repr=False)
     _network_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     # Regroupement des lectures de stop_times.txt (voir async_load_stop_times_many).
     _st_pending: set[str] = field(default_factory=set, repr=False)
@@ -127,6 +148,8 @@ class GtfsStaticData:
         cache_path: str,
         *,
         force_refresh: bool = False,
+        existing: GtfsStaticData | None = None,
+        raise_on_error: bool = False,
     ) -> GtfsStaticData:
         """Charge le GTFS statique, en réutilisant le cache disque si récent."""
         loop = asyncio.get_running_loop()
@@ -137,12 +160,23 @@ class GtfsStaticData:
             age = time.time() - mtime
             need_download = age > STATIC_DATA_MAX_AGE.total_seconds()
 
+        attempt_at = time.monotonic()
         if need_download:
             try:
                 await cls._async_download(session, cache_path)
             except Exception:  # pylint: disable=broad-except
+                if existing is not None:
+                    existing.last_attempt_at = time.monotonic()
+                    if raise_on_error:
+                        raise
+                    _LOGGER.warning(
+                        "Téléchargement du GTFS statique Palm Bus impossible, "
+                        "conservation des données en mémoire (nouvel essai dans %d min)",
+                        int(STATIC_REFRESH_RETRY_INTERVAL.total_seconds() // 60),
+                    )
+                    return existing
                 cache_exists = await loop.run_in_executor(None, os.path.exists, cache_path)
-                if cache_exists:
+                if cache_exists and not raise_on_error:
                     _LOGGER.warning(
                         "Téléchargement du GTFS statique Palm Bus impossible, "
                         "utilisation du cache local existant"
@@ -151,7 +185,7 @@ class GtfsStaticData:
                     raise
 
         fetched_at = await loop.run_in_executor(None, os.path.getmtime, cache_path)
-        data = cls(_zip_path=cache_path, fetched_at=fetched_at)
+        data = cls(_zip_path=cache_path, fetched_at=fetched_at, last_attempt_at=attempt_at)
         await data._async_parse_light_tables()
         return data
 
@@ -175,6 +209,7 @@ class GtfsStaticData:
 
     async def _async_parse_light_tables(self) -> None:
         """Analyse stops, routes, trips et calendriers (tables raisonnables)."""
+        assert self._zip_path is not None
         loop = asyncio.get_running_loop()
         stops, routes, trips, calendar, calendar_dates = await loop.run_in_executor(
             None, self._parse_light_tables_sync, self._zip_path
@@ -286,18 +321,20 @@ class GtfsStaticData:
             return []
 
         matches: list[StopInfo] = []
-        seen_names: set[tuple[str, str]] = set()
+        seen_keys: set[tuple[str, str, str]] = set()
         for stop in self.stops.values():
             if query_norm in _normalize(stop.name):
-                key = (stop.name, f"{stop.lat:.4f}" if stop.lat else "")
-                if key in seen_names:
+                key = (
+                    stop.name,
+                    f"{stop.lat:.4f}" if stop.lat is not None else "",
+                    f"{stop.lon:.4f}" if stop.lon is not None else "",
+                )
+                if key in seen_keys:
                     continue
-                seen_names.add(key)
+                seen_keys.add(key)
                 matches.append(stop)
-                if len(matches) >= MAX_SEARCH_RESULTS:
-                    break
-        matches.sort(key=lambda s: s.name)
-        return matches
+        matches.sort(key=lambda s: (s.name, s.stop_id))
+        return matches[:MAX_SEARCH_RESULTS]
 
     def routes_for_stop_id(self, stop_id: str) -> list[RouteInfo]:
         """Retourne les lignes desservant un arrêt donné.
@@ -306,6 +343,8 @@ class GtfsStaticData:
         `async_load_routes_for_stop`. Combine le résultat avec les tables
         trips/routes déjà chargées.
         """
+        if stop_id in self._trip_ids_cache:
+            self._trip_ids_cache.move_to_end(stop_id)
         route_ids: set[str] = set()
         for trip_id in self._trip_ids_cache.get(stop_id, ()):
             trip = self.trips.get(trip_id)
@@ -316,6 +355,43 @@ class GtfsStaticData:
             key=lambda r: _line_sort_key(r.short_name),
         )
 
+    def stop_routes_with_headsigns(self, stop_id: str) -> list[tuple[RouteInfo, list[str]]]:
+        """Retourne les lignes et destinations (headsigns) desservant un arrêt."""
+        if stop_id in self._trip_ids_cache:
+            self._trip_ids_cache.move_to_end(stop_id)
+        by_route: dict[str, set[str]] = {}
+        for trip_id in self._trip_ids_cache.get(stop_id, ()):
+            trip = self.trips.get(trip_id)
+            if not trip or not trip.route_id:
+                continue
+            headsigns = by_route.setdefault(trip.route_id, set())
+            if trip.headsign:
+                headsigns.add(trip.headsign)
+        result: list[tuple[RouteInfo, list[str]]] = []
+        for rid, headsigns in by_route.items():
+            route = self.routes.get(rid) or RouteInfo(rid, rid, "")
+            result.append((route, sorted(headsigns)))
+        result.sort(key=lambda item: _line_sort_key(item[0].short_name))
+        return result
+
+    def format_stop_label(self, stop: StopInfo) -> str:
+        """Libellé lisible d'un arrêt avec aperçu des lignes et directions."""
+        routes_info = self.stop_routes_with_headsigns(stop.stop_id)
+        if not routes_info:
+            return f"{stop.name} ({stop.stop_id})"
+        parts: list[str] = []
+        for route, headsigns in routes_info[:4]:
+            if headsigns:
+                dests = " / ".join(headsigns[:2])
+                if len(headsigns) > 2:
+                    dests += "…"
+                parts.append(f"{route.short_name} → {dests}")
+            else:
+                parts.append(route.short_name)
+        if len(routes_info) > 4:
+            parts.append(f"+{len(routes_info) - 4}")
+        return f"{stop.name} — {', '.join(parts)} ({stop.stop_id})"
+
     async def async_load_routes_for_stop(self, stop_id: str) -> list[RouteInfo]:
         """Parcourt stop_times.txt (une seule fois) pour trouver les lignes d'un arrêt."""
         await self.async_load_stop_times(stop_id)
@@ -324,6 +400,7 @@ class GtfsStaticData:
     async def async_load_stop_times(self, stop_id: str) -> list[StopTime]:
         """Horaires théoriques d'un arrêt, extraits une seule fois de stop_times.txt."""
         await self.async_load_stop_times_many([stop_id])
+        self._stop_times_cache.move_to_end(stop_id)
         return self._stop_times_cache[stop_id]
 
     async def async_load_stop_times_many(self, stop_ids: Iterable[str]) -> None:
@@ -336,6 +413,11 @@ class GtfsStaticData:
         demandés pendant ce temps sont regroupés dans la lecture suivante.
         """
         wanted = set(stop_ids)
+        for stop_id in wanted:
+            if stop_id in self._stop_times_cache:
+                self._stop_times_cache.move_to_end(stop_id)
+                if stop_id in self._trip_ids_cache:
+                    self._trip_ids_cache.move_to_end(stop_id)
         while missing := wanted - self._stop_times_cache.keys():
             self._st_pending |= missing
             async with self._st_lock:
@@ -344,6 +426,7 @@ class GtfsStaticData:
                     break
                 batch = frozenset(self._st_pending | missing)
                 self._st_pending = set()
+                assert self._zip_path is not None
                 loop = asyncio.get_running_loop()
                 found = await loop.run_in_executor(
                     None, self._stop_times_for_stops_sync, self._zip_path, batch
@@ -351,7 +434,17 @@ class GtfsStaticData:
                 for stop_id in batch:
                     stop_times = found.get(stop_id, [])
                     self._stop_times_cache[stop_id] = stop_times
+                    self._stop_times_cache.move_to_end(stop_id)
                     self._trip_ids_cache[stop_id] = {st.trip_id for st in stop_times}
+                    self._trip_ids_cache.move_to_end(stop_id)
+                self._evict_stop_times_cache(protected=wanted)
+
+    def _evict_stop_times_cache(self, protected: set[str] | None = None) -> None:
+        """Borne le cache stop_times (LRU) pour éviter une croissance mémoire infinie."""
+        limit = max(STOP_TIMES_CACHE_MAX_SIZE, len(protected) if protected else 0)
+        while len(self._stop_times_cache) > limit:
+            evicted, _ = self._stop_times_cache.popitem(last=False)
+            self._trip_ids_cache.pop(evicted, None)
 
     @staticmethod
     def _stop_times_for_stop_sync(zip_path: str, stop_id: str) -> list[StopTime]:
@@ -365,9 +458,13 @@ class GtfsStaticData:
     ) -> dict[str, list[StopTime]]:
         result: dict[str, list[StopTime]] = {}
         with zipfile.ZipFile(zip_path) as archive:
+            if "stop_times.txt" not in archive.namelist():
+                return result
             with archive.open("stop_times.txt") as raw:
                 reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
-                header = next(reader)
+                header = next(reader, None)
+                if not header:
+                    return result
                 try:
                     stop_idx = header.index("stop_id")
                     trip_idx = header.index("trip_id")
@@ -376,8 +473,9 @@ class GtfsStaticData:
                 dep_idx = header.index("departure_time") if "departure_time" in header else -1
                 arr_idx = header.index("arrival_time") if "arrival_time" in header else -1
                 seq_idx = header.index("stop_sequence") if "stop_sequence" in header else -1
+                min_cols = max(stop_idx, trip_idx)
                 for row in reader:
-                    if len(row) <= stop_idx or row[stop_idx] not in stop_ids:
+                    if len(row) <= min_cols or row[stop_idx] not in stop_ids:
                         continue
                     seconds = None
                     for idx in (dep_idx, arr_idx):
@@ -403,7 +501,10 @@ class GtfsStaticData:
 
     def cached_stop_times(self, stop_id: str) -> list[StopTime]:
         """Horaires déjà extraits pour cet arrêt (liste vide sinon)."""
-        return self._stop_times_cache.get(stop_id, [])
+        if stop_id in self._stop_times_cache:
+            self._stop_times_cache.move_to_end(stop_id)
+            return self._stop_times_cache[stop_id]
+        return []
 
     # -- Horaires théoriques ------------------------------------------------
 
@@ -438,11 +539,11 @@ class GtfsStaticData:
         day = first_day
         while day <= last_day:
             active: dict[str, bool] = {}
-            # Référence GTFS : « midi moins 12 h », correcte les jours de
-            # changement d'heure.
-            reference = datetime(day.year, day.month, day.day, 12, tzinfo=tz) - timedelta(
-                hours=12
-            )
+            # Référence GTFS officielle : « midi heure locale, converti en UTC,
+            # moins 12 h écoulées » (exact même les jours de changement d'heure).
+            reference = datetime(day.year, day.month, day.day, 12, tzinfo=tz).astimezone(
+                UTC
+            ) - timedelta(hours=12)
             for stop_time in stop_times:
                 if stop_time.seconds < 0:
                     continue
@@ -453,7 +554,7 @@ class GtfsStaticData:
                     active[trip.service_id] = self.is_service_active(trip.service_id, day)
                 if not active[trip.service_id]:
                     continue
-                when = (reference + timedelta(seconds=stop_time.seconds)).astimezone(UTC)
+                when = reference + timedelta(seconds=stop_time.seconds)
                 if start <= when <= end:
                     results.append((stop_time, when))
             day += timedelta(days=1)
@@ -475,25 +576,65 @@ class GtfsStaticData:
                 self._network_cache = await loop.run_in_executor(None, self._build_network_sync)
         return self._network_cache
 
+    async def async_network_geojson_bytes(self) -> bytes:
+        """Version pré-sérialisée en JSON UTF-8 du plan complet du réseau."""
+        network = await self.async_network_geojson()
+        async with self._network_lock:
+            if self._network_json_bytes is None:
+                loop = asyncio.get_running_loop()
+                self._network_json_bytes = await loop.run_in_executor(None, _encode_json, network)
+        return self._network_json_bytes
+
+    async def async_public_lines_bytes(self, wanted: set[str] | None = None) -> bytes:
+        """Version pré-sérialisée en JSON UTF-8 des tracés de lignes seuls."""
+        network = await self.async_network_geojson()
+        async with self._network_lock:
+            if self._public_lines_features is None:
+                self._public_lines_features = _build_public_line_features(network)
+            if not wanted:
+                if self._public_lines_json_bytes is None:
+                    payload = {
+                        "type": "FeatureCollection",
+                        "features": self._public_lines_features,
+                    }
+                    loop = asyncio.get_running_loop()
+                    self._public_lines_json_bytes = await loop.run_in_executor(
+                        None, _encode_json, payload
+                    )
+                return self._public_lines_json_bytes
+            filtered = [
+                f for f in self._public_lines_features if f["properties"]["ligne"] in wanted
+            ]
+        return _encode_json({"type": "FeatureCollection", "features": filtered})
+
     def _build_network_sync(self) -> dict:
+        assert self._zip_path is not None
         with zipfile.ZipFile(self._zip_path) as archive:
             names = set(archive.namelist())
 
             # 1) Arrêts de chaque ligne, et nombre d'arrêts de chaque course.
             route_stops: dict[str, set[str]] = {}
             trip_lengths: dict[str, int] = {}
-            with archive.open("stop_times.txt") as raw:
-                reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
-                header = next(reader)
-                trip_idx, stop_idx = header.index("trip_id"), header.index("stop_id")
-                for row in reader:
-                    if len(row) <= max(trip_idx, stop_idx):
-                        continue
-                    trip = self.trips.get(row[trip_idx])
-                    if trip is None:
-                        continue
-                    route_stops.setdefault(trip.route_id, set()).add(row[stop_idx])
-                    trip_lengths[row[trip_idx]] = trip_lengths.get(row[trip_idx], 0) + 1
+            if "stop_times.txt" in names:
+                with archive.open("stop_times.txt") as raw:
+                    reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
+                    header = next(reader, None)
+                    if header:
+                        try:
+                            trip_idx = header.index("trip_id")
+                            stop_idx = header.index("stop_id")
+                        except ValueError:
+                            trip_idx = stop_idx = -1
+                        if trip_idx >= 0 and stop_idx >= 0:
+                            min_cols = max(trip_idx, stop_idx)
+                            for row in reader:
+                                if len(row) <= min_cols:
+                                    continue
+                                trip = self.trips.get(row[trip_idx])
+                                if trip is None:
+                                    continue
+                                route_stops.setdefault(trip.route_id, set()).add(row[stop_idx])
+                                trip_lengths[row[trip_idx]] = trip_lengths.get(row[trip_idx], 0) + 1
 
             # 2) Tracés : shapes.txt si présent et utilisé par les courses.
             route_shapes: dict[str, set[str]] = {}
@@ -529,7 +670,7 @@ class GtfsStaticData:
 
             # 3) Repli : la course la plus longue de chaque sens, arrêt par arrêt.
             missing = {rid for rid in route_stops if rid not in route_lines}
-            if missing:
+            if missing and "stop_times.txt" in names:
                 longest: dict[tuple[str, str], tuple[int, str]] = {}
                 for trip_id, length in trip_lengths.items():
                     trip = self.trips[trip_id]
@@ -542,17 +683,26 @@ class GtfsStaticData:
                 sequences: dict[str, list[tuple[int, str]]] = {}
                 with archive.open("stop_times.txt") as raw:
                     reader = csv.reader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
-                    header = next(reader)
-                    trip_idx, stop_idx = header.index("trip_id"), header.index("stop_id")
-                    seq_idx = header.index("stop_sequence") if "stop_sequence" in header else -1
-                    for row in reader:
-                        if len(row) <= max(trip_idx, stop_idx) or row[trip_idx] not in chosen:
-                            continue
+                    header = next(reader, None)
+                    if header:
                         try:
-                            seq = int(row[seq_idx]) if seq_idx >= 0 else 0
+                            trip_idx = header.index("trip_id")
+                            stop_idx = header.index("stop_id")
                         except ValueError:
-                            seq = 0
-                        sequences.setdefault(row[trip_idx], []).append((seq, row[stop_idx]))
+                            trip_idx = stop_idx = -1
+                        if trip_idx >= 0 and stop_idx >= 0:
+                            seq_idx = (
+                                header.index("stop_sequence") if "stop_sequence" in header else -1
+                            )
+                            min_cols = max(trip_idx, stop_idx)
+                            for row in reader:
+                                if len(row) <= min_cols or row[trip_idx] not in chosen:
+                                    continue
+                                try:
+                                    seq = int(row[seq_idx]) if 0 <= seq_idx < len(row) else 0
+                                except ValueError:
+                                    seq = 0
+                                sequences.setdefault(row[trip_idx], []).append((seq, row[stop_idx]))
                 for trip_id, seq in sequences.items():
                     coords = []
                     for _, stop_id in sorted(seq):
@@ -563,8 +713,12 @@ class GtfsStaticData:
                         route_lines.setdefault(chosen[trip_id], []).append(coords)
 
         features: list[dict] = []
-        for route_id in sorted(route_lines, key=lambda rid: _line_sort_key(self.route_info(rid).short_name)):
+        for route_id in sorted(
+            route_lines, key=lambda rid: _line_sort_key(self.route_info(rid).short_name)
+        ):
             route = self.route_info(route_id)
+            color = sanitize_hex_color(route.color, DEFAULT_ROUTE_COLOR)
+            text_color = sanitize_hex_color(route.text_color, DEFAULT_ROUTE_TEXT_COLOR)
             for coords in route_lines[route_id]:
                 features.append(
                     {
@@ -575,8 +729,8 @@ class GtfsStaticData:
                             "route_id": route_id,
                             "ligne": route.short_name,
                             "nom": route.long_name,
-                            "couleur": f"#{route.color}" if route.color else "#0a5aa6",
-                            "couleur_texte": f"#{route.text_color}" if route.text_color else "#ffffff",
+                            "couleur": color,
+                            "couleur_texte": text_color,
                         },
                     }
                 )
@@ -604,8 +758,10 @@ class GtfsStaticData:
                         "lignes": [
                             {
                                 "ligne": r.short_name,
-                                "couleur": f"#{r.color}" if r.color else "#0a5aa6",
-                                "couleur_texte": f"#{r.text_color}" if r.text_color else "#ffffff",
+                                "couleur": sanitize_hex_color(r.color, DEFAULT_ROUTE_COLOR),
+                                "couleur_texte": sanitize_hex_color(
+                                    r.text_color, DEFAULT_ROUTE_TEXT_COLOR
+                                ),
                             }
                             for r in routes
                         ],
@@ -630,6 +786,32 @@ class GtfsStaticData:
 
 
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def _encode_json(payload: dict) -> bytes:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _build_public_line_features(network: dict) -> list[dict]:
+    features: list[dict] = []
+    for feature in network.get("features", []):
+        props = feature.get("properties", {})
+        if props.get("type") != "ligne":
+            continue
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": feature["geometry"],
+                "properties": {
+                    **props,
+                    # Style « simplestyle », compris par de nombreuses cartes.
+                    "stroke": props["couleur"],
+                    "stroke-width": 4,
+                    "stroke-opacity": 0.85,
+                },
+            }
+        )
+    return features
 
 
 def _parse_gtfs_date(value: str | None) -> date | None:
@@ -657,8 +839,6 @@ def _parse_gtfs_time(value: str | None) -> int | None:
 
 def _normalize(text: str) -> str:
     """Minuscule et sans accents, pour une recherche tolérante."""
-    import unicodedata
-
     text = text.strip().lower()
     text = unicodedata.normalize("NFKD", text)
     return "".join(c for c in text if not unicodedata.combining(c))
@@ -674,8 +854,29 @@ def _line_sort_key(short_name: str) -> tuple[int, str]:
     return (2, short_name)
 
 
+def _needs_refresh(cached: GtfsStaticData, now_wall: float, now_mono: float) -> bool:
+    """Indique s'il faut tenter un rafraîchissement du GTFS statique."""
+    if now_wall - cached.fetched_at < STATIC_DATA_MAX_AGE.total_seconds():
+        return False
+    return not (
+        cached.last_attempt_at > 0
+        and now_mono - cached.last_attempt_at < STATIC_REFRESH_RETRY_INTERVAL.total_seconds()
+    )
+
+
+def get_cached_static_data(hass: HomeAssistant) -> GtfsStaticData | None:
+    """Retourne les données GTFS statiques déjà en mémoire (sans déclencher de téléchargement)."""
+    domain_data = hass.data.get(DOMAIN)
+    if not domain_data:
+        return None
+    return domain_data.get(_HASS_DATA_KEY)
+
+
 async def async_get_static_data(
-    hass: HomeAssistant, *, force_refresh: bool = False
+    hass: HomeAssistant,
+    *,
+    force_refresh: bool = False,
+    raise_on_error: bool = False,
 ) -> GtfsStaticData:
     """Retourne les données GTFS statiques, partagées entre le config flow
 
@@ -685,9 +886,12 @@ async def async_get_static_data(
     domain_data = hass.data.setdefault(DOMAIN, {})
     cached: GtfsStaticData | None = domain_data.get(_HASS_DATA_KEY)
 
-    if cached is not None and not force_refresh:
-        if time.time() - cached.fetched_at < STATIC_DATA_MAX_AGE.total_seconds():
-            return cached
+    if (
+        cached is not None
+        and not force_refresh
+        and not _needs_refresh(cached, time.time(), time.monotonic())
+    ):
+        return cached
 
     # Un verrou partagé évite que plusieurs arrêts configurés ne déclenchent
     # chacun leur propre téléchargement/analyse du zip (~15 Mo) en parallèle
@@ -697,15 +901,24 @@ async def async_get_static_data(
         # Une autre entrée a peut-être déjà rafraîchi les données pendant
         # qu'on attendait le verrou : on revérifie avant de télécharger.
         cached = domain_data.get(_HASS_DATA_KEY)
-        if cached is not None and not force_refresh:
-            if time.time() - cached.fetched_at < STATIC_DATA_MAX_AGE.total_seconds():
-                return cached
+        if (
+            cached is not None
+            and not force_refresh
+            and not _needs_refresh(cached, time.time(), time.monotonic())
+        ):
+            return cached
 
         session = async_get_clientsession(hass)
         cache_path = hass.config.path(_CACHE_DIRNAME, _CACHE_FILENAME)
         legacy_path = hass.config.path(".storage", _LEGACY_CACHE_FILENAME)
         await hass.async_add_executor_job(_remove_legacy_cache, legacy_path)
-        data = await GtfsStaticData.async_load(session, cache_path, force_refresh=force_refresh)
+        data = await GtfsStaticData.async_load(
+            session,
+            cache_path,
+            force_refresh=force_refresh,
+            existing=cached,
+            raise_on_error=raise_on_error,
+        )
         domain_data[_HASS_DATA_KEY] = data
         return data
 

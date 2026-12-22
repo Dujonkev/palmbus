@@ -1,11 +1,28 @@
 """Constantes pour l'intégration Palm Bus."""
+
 from __future__ import annotations
 
 from datetime import timedelta
+import re
 
 DOMAIN = "palmbus"
 DEFAULT_NAME = "Palm Bus"
 MANUFACTURER = "Palm déplacements (CA Cannes Pays de Lérins)"
+
+DEFAULT_ROUTE_COLOR = "#0a5aa6"
+DEFAULT_ROUTE_TEXT_COLOR = "#ffffff"
+_HEX_COLOR_RE = re.compile(r"^[0-9a-fA-F]{6}$")
+
+
+def sanitize_hex_color(value: str | None, default: str | None = DEFAULT_ROUTE_COLOR) -> str | None:
+    """Valide une couleur hexadécimale GTFS (6 chiffres hexa) et ajoute « # »."""
+    if not value:
+        return default
+    cleaned = value.strip().lstrip("#")
+    if _HEX_COLOR_RE.match(cleaned):
+        return f"#{cleaned}"
+    return default
+
 
 # --- Sources de données ouvertes (transport.data.gouv.fr) --------------------
 # Fiche du jeu de données :
@@ -42,6 +59,8 @@ MAX_MAX_DEPARTURES = 15
 
 DEFAULT_SCAN_INTERVAL = timedelta(seconds=30)
 STATIC_DATA_MAX_AGE = timedelta(hours=24)
+STATIC_REFRESH_RETRY_INTERVAL = timedelta(minutes=15)
+STOP_TIMES_CACHE_MAX_SIZE = 500
 
 # Fenêtre de recherche des prochains passages théoriques (utilisée pour
 # ignorer les données GTFS-RT aberrantes, ex : trajets déjà passés).

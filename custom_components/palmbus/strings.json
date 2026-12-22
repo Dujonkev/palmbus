@@ -3,7 +3,7 @@
     "step": {
       "stop": {
         "title": "Choose the stop",
-        "description": "Several stops match your search. Select the right one.",
+        "description": "Several stops match your search. Select the right platform and direction.",
         "data": {
           "stop_id": "Stop"
         }
@@ -101,6 +101,9 @@
       "minutes_until": {
         "name": "Next bus in"
       },
+      "next_bus_delay": {
+        "name": "Next bus delay"
+      },
       "line_next_departure": {
         "name": "Line {line} next departure"
       },
@@ -112,6 +115,24 @@
       },
       "last_departure": {
         "name": "Last bus"
+      }
+    },
+    "binary_sensor": {
+      "realtime_available": {
+        "name": "Real-time feed"
+      },
+      "disruption_active": {
+        "name": "Disruption active"
+      }
+    },
+    "button": {
+      "refresh_gtfs": {
+        "name": "Refresh GTFS data"
+      }
+    },
+    "device_tracker": {
+      "bus": {
+        "name": "Bus {vehicle_id}"
       }
     },
     "event": {
@@ -130,7 +151,7 @@
   "services": {
     "get_departures": {
       "name": "Get departures",
-      "description": "Returns the next departures at a followed stop (real time when available).",
+      "description": "Returns the next departures at a followed stop (real time when available) along with a voice-friendly summary.",
       "fields": {
         "config_entry_id": {
           "name": "Stop",
@@ -143,6 +164,14 @@
         "limit": {
           "name": "Number of departures",
           "description": "Maximum number of departures returned."
+        },
+        "walk_minutes": {
+          "name": "Walking time",
+          "description": "Walking time to the stop in minutes (optional; defaults to the stop option when filtering reachable buses)."
+        },
+        "only_reachable": {
+          "name": "Only reachable buses",
+          "description": "Skip buses departing before you can reach the stop."
         }
       }
     }
@@ -156,6 +185,19 @@
     },
     "entry_not_loaded": {
       "message": "This stop is not loaded right now."
+    },
+    "gtfs_refresh_failed": {
+      "message": "Could not refresh Palm Bus static GTFS data from transport.data.gouv.fr."
+    }
+  },
+  "issues": {
+    "stop_removed": {
+      "title": "Palm Bus stop no longer in timetable",
+      "description": "The configured stop \"{stop_name}\" ({stop_id}) no longer appears in the latest Palm Bus GTFS timetable. Use Reconfigure on the entry to pick the updated stop."
+    },
+    "tracked_entity_missing": {
+      "title": "Tracked entity no longer exists",
+      "description": "The entity \"{entity_id}\" followed by \"{entry_title}\" was not found. Use Reconfigure on the entry to choose another person, device tracker, or zone."
     }
   }
 }

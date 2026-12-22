@@ -1,4 +1,5 @@
 """Mode « arrêts autour de moi »."""
+
 from __future__ import annotations
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -50,15 +51,15 @@ def _entry() -> MockConfigEntry:
 
 
 def _sensor(hass: HomeAssistant, entry: MockConfigEntry, key: str):
-    entity_id = er.async_get(hass).async_get_entity_id(
-        "sensor", DOMAIN, f"{entry.entry_id}_{key}"
-    )
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
     assert entity_id, key
     return hass.states.get(entity_id)
 
 
 async def test_nearby_departures_follow_position(
-    hass: HomeAssistant, mock_feeds, freezer  # noqa: F811
+    hass: HomeAssistant,
+    mock_feeds,  # noqa: F811
+    freezer,
 ) -> None:
     freezer.move_to(NOW)
     hass.states.async_set("person.kevin", "not_home", NEAR_S1)

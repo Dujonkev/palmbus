@@ -44,7 +44,7 @@ cards:
   - type: markdown
     content: |-
       {% set bus = states('sensor.palm_bus_blanchisserie_prochain_bus_dans') | int(-1) %}
-      {% set waze = states('sensor.waze_trajet_maison_vers_cosmo') | float(-1) %}
+      {% set waze = states('sensor.mon_trajet_en_minutes') | float(-1) %}
       {% if bus >= 0 and waze >= 0 %}
       🚌 Bus dans **{{ bus }} min** · 🛵 Scooter **{{ waze | round(0) | int }} min** de trajet
       {% if bus > 15 %}→ **Le scooter est plus rapide ce soir.**{% else %}→ Le bus passe bientôt.{% endif %}

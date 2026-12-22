@@ -27,7 +27,7 @@ blueprint:
           unit_of_measurement: min
     notify:
       name: Action de notification
-      description: Par exemple notify.mobile_app_galaxy_s24kevin
+      description: Par exemple notify.mobile_app_mon_telephone
       selector:
         text:
 

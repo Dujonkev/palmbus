@@ -43,7 +43,10 @@ triggers:
 conditions:
   - condition: template
     value_template: >-
-      {{ wanted == '' or (trigger.to_state.attributes.ligne | string | lower) in wanted.split(',') }}
+      {% set alert_lines = trigger.to_state.attributes.lignes
+         if trigger.to_state.attributes.lignes is defined and trigger.to_state.attributes.lignes
+         else [trigger.to_state.attributes.ligne] %}
+      {{ wanted == '' or (alert_lines | map('string') | map('lower') | select('in', wanted.split(',')) | list | length) > 0 }}
 
 actions:
   - domain: mobile_app

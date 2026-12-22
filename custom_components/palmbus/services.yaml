@@ -16,3 +16,14 @@ get_departures:
           min: 1
           max: 30
           mode: box
+    walk_minutes:
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: min
+          mode: box
+    only_reachable:
+      default: false
+      selector:
+        boolean:

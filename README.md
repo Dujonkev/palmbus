@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/Dujonkev/palmbus/releases/latest"><img src="https://img.shields.io/github/v/release/Dujonkev/palmbus?label=version" alt="Dernière version"></a>
   <img src="https://img.shields.io/badge/Marketplace-officiel-41BDF5.svg" alt="Dans le Marketplace officiel">
-  <img src="https://img.shields.io/badge/Home%20Assistant-2024.11%2B-blue.svg" alt="Home Assistant 2024.11+">
+  <img src="https://img.shields.io/badge/Home%20Assistant-2025.2%2B-blue.svg" alt="Home Assistant 2025.2+">
   <a href="https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml"><img src="https://github.com/Dujonkev/palmbus/actions/workflows/validate.yaml/badge.svg" alt="Validation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Dujonkev/palmbus" alt="Licence MIT"></a>
 </p>
@@ -80,7 +80,7 @@ Les données temps réel sont rafraîchies toutes les 30 secondes (bus sur la ca
 1. Copiez `custom_components/palmbus` dans le dossier `custom_components` de votre configuration.
 2. Redémarrez Home Assistant.
 
-Prérequis : Home Assistant **2024.11 ou ultérieur**.
+Prérequis : Home Assistant **2025.2 ou ultérieur**.
 
 ## 🚏 Suivre un arrêt
 
@@ -92,11 +92,17 @@ Chaque arrêt crée :
 |---|---|
 | `sensor.<arret>_prochain_passage` | Horaire du prochain bus (timestamp), avec la liste des prochains passages en attribut |
 | `sensor.<arret>_prochain_bus_dans` | Minutes avant le prochain bus (0 = à l'approche) |
+| `sensor.<arret>_retard_du_prochain_bus` | Retard en minutes du prochain bus (`unknown` si inconnu / théorique) |
 | `sensor.<arret>_prochain_passage_ligne_<n>` | Prochain passage d'une ligne donnée (un capteur par ligne suivie) |
 | `sensor.<arret>_partir_dans` | Minutes avant de partir pour attraper le prochain bus atteignable |
 | `sensor.<arret>_dernier_bus` | Dernier bus de la soirée (horaire théorique, bus de nuit compris) |
-| `sensor.<arret>_perturbations` | Nombre de perturbations en cours sur les lignes de l'arrêt |
+| `sensor.<arret>_perturbations` | Nombre de perturbations actives sur les lignes de l'arrêt |
+| `binary_sensor.<arret>_perturbation_en_cours` | Actif (`on`) dès qu'une perturbation touche l'arrêt ou ses lignes |
+| `binary_sensor.<arret>_flux_temps_reel` | Diagnostic : indique si le flux temps réel GTFS-RT répond |
+| `button.<arret>_actualiser_les_donnees_gtfs` | Diagnostic : force le rechargement immédiat du GTFS statique |
 | `event.<arret>_nouvelle_perturbation` | Se déclenche à chaque **nouvelle** perturbation (ligne, titre, description) |
+
+Lors de la recherche d'un arrêt, l'assistant affiche les **lignes et directions** desservies par chaque quai pour éviter toute confusion de sens. Si un arrêt configuré (ou une entité suivie en mode « Arrêts autour de moi ») disparaît, une **Réparation** Home Assistant vous prévient automatiquement.
 
 **Changer d'arrêt** : menu ⋮ de l'entrée → **Reconfigurer**. Les entités et automatisations sont conservées.
 
@@ -176,15 +182,21 @@ La carte est servie et chargée automatiquement par l'intégration : rien à ajo
 ```yaml
 type: custom:palmbus-carte
 titre: Palm Bus
-hauteur: 450            # en pixels
-lignes: ["A", "1", "2"] # facultatif : n'afficher que ces lignes
-arrets: true            # arrêts visibles à partir du zoom 15 (zoom_arrets)
-zoom: 14                # centrée sur la maison (ou centre: [43.55, 6.97])
-barre_lignes: true      # pastilles des lignes : un clic met la ligne en avant
+hauteur: 450                 # en pixels
+lignes: ["A", "1", "2"]      # facultatif : n'afficher que ces lignes
+arrets: true                 # arrêts visibles à partir du zoom 15 (zoom_arrets)
+zoom: 14                     # centrée sur la maison (ou centre: [43.55, 6.97])
+barre_lignes: true           # pastilles des lignes : un clic met la ligne en avant
+afficher_perturbations: true # bannière des perturbations actives sur les lignes filtrées
 ```
 
-- Les **tracés** viennent du GTFS (`shapes.txt`); à défaut, les arrêts de chaque ligne sont reliés dans l'ordre.
-- Les **bus** affichés sont ceux de l'entrée « Bus en temps réel sur la carte »; un clic ouvre la fiche du bus.
+- **Éditeur visuel intégré** : configurez la carte directement depuis le sélecteur de cartes Lovelace, sans YAML.
+- **100 % autonome** : Leaflet 1.9.4 est embarqué localement dans l'intégration (aucune dépendance CDN externe).
+- **Arrêts interactifs** : cliquez sur un arrêt pour afficher les **prochains passages en direct**.
+- **Suivi d'un bus et recentrage** : boutons intégrés sur la carte pour verrouiller la vue sur un bus en mouvement ou recentrer instantanément.
+- **Perturbations actives** : lorsqu'une ou plusieurs lignes sont filtrées ou sélectionnées, une bannière affiche les perturbations en cours.
+- Les **tracés** viennent du GTFS (`shapes.txt`) ; à défaut, les arrêts de chaque ligne sont reliés dans l'ordre.
+- Les **bus** affichés sont ceux de l'entrée « Bus en temps réel sur la carte » ; un clic ouvre la fiche du bus (ou le suit en mode suivi).
 - En thème sombre, le fond de carte passe en mode nuit.
 
 <details>
@@ -312,17 +324,17 @@ actions:
   - action: palmbus.get_departures
     data:
       config_entry_id: <choisir l'arrêt dans l'éditeur>
-      line: "2"   # facultatif
-      limit: 3    # facultatif (5 par défaut)
+      line: "2"            # facultatif
+      limit: 3             # facultatif (5 par défaut)
+      walk_minutes: 5      # facultatif (temps de marche)
+      only_reachable: true # facultatif (ignore les bus trop proches)
     response_variable: bus
   - action: notify.mobile_app_mon_telephone
     data:
-      message: >-
-        Prochain {{ bus.passages[0].ligne }} vers {{ bus.passages[0].direction }}
-        dans {{ bus.passages[0].dans_minutes }} min
+      message: "{{ bus.summary }}"
 ```
 
-Chaque passage contient `ligne`, `direction`, `horaire_theorique`, `horaire_estime`, `dans_minutes`, `temps_reel`, `retard_minutes` et `bus` (plus `arret` et `distance_m` en mode « Arrêts autour de moi »).
+Chaque réponse inclut un champ **`summary`** prêt à être lu par **Assist**, ainsi que la liste `passages` (`ligne`, `direction`, `horaire_theorique`, `horaire_estime`, `dans_minutes`, `temps_reel`, `retard_minutes`, `bus`, plus `atteignable` / `partir_dans_minutes` si un temps de marche est fourni, et `arret` / `distance_m` en mode « Arrêts autour de moi »).
 
 ## 🩺 Dépannage
 
@@ -368,10 +380,10 @@ Projet communautaire **non officiel**, sans lien avec Palm Bus, la Communauté d
 
 **Palm Bus** is an unofficial Home Assistant integration for the Palm Bus public transport network (Cannes Pays de Lérins, France), built on the open GTFS and GTFS-Realtime feeds.
 
-- UI-only setup: search for a stop, pick the lines to follow, done.
-- Sensors per stop and per line: next departure, "next bus in N minutes", "leave in" (based on your walking time), last bus of the night and disruptions, with real-time data and a timetable fallback.
+- UI-only setup with platform/direction disambiguation and automatic Repair issues when a stop or tracked entity disappears.
+- Sensors & binary sensors per stop and per line: next departure, "next bus in N minutes", next bus delay, "leave in" (based on your walking time), last bus of the night, disruptions, real-time connectivity diagnostic, and a GTFS refresh button.
 - "Stops around me" mode following a person, and a live map of every bus (`device_tracker` entities).
-- Bundled `custom:palmbus-carte` card: route shapes in line colours, stops, live buses and a line picker.
-- `palmbus.get_departures` action, blueprints, diagnostics and English/French translations.
+- Bundled `custom:palmbus-carte` card (v2): local offline Leaflet 1.9.4, visual editor, route shapes in line colours, clickable stops with live departures, disruption banner, follow-bus & recenter controls.
+- `palmbus.get_departures` action with `walk_minutes`, `only_reachable`, and Assist-ready `summary`, blueprints, diagnostics and English/French translations.
 
-Install it from the Home Assistant Marketplace (**Settings → Marketplace**, search for *Palm Bus*), restart Home Assistant, then add **Palm Bus** from **Settings → Devices & services**. Requires Home Assistant 2024.11 or newer.
+Install it from the Home Assistant Marketplace (**Settings → Marketplace**, search for *Palm Bus*), restart Home Assistant, then add **Palm Bus** from **Settings → Devices & services**. Requires Home Assistant 2025.2 or newer.

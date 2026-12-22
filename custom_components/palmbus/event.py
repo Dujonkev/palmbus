@@ -1,9 +1,10 @@
 """Événement Palm Bus : une nouvelle perturbation apparaît sur une ligne suivie."""
+
 from __future__ import annotations
 
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PalmBusConfigEntry
@@ -18,14 +19,15 @@ EVENT_NEW_ALERT = "nouvelle_perturbation"
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: PalmBusConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Crée l'entité événement de l'arrêt."""
     async_add_entities([PalmBusAlertEvent(entry.runtime_data, entry)])
 
 
-def _key(alert: Alert) -> tuple[str | None, str]:
-    return alert.route_id, alert.header
+def _key(alert: Alert) -> tuple[tuple[str, ...], str]:
+    routes = alert.route_ids or ((alert.route_id,) if alert.route_id else ())
+    return routes, alert.header
 
 
 class PalmBusAlertEvent(CoordinatorEntity[PalmBusCoordinator], EventEntity):
@@ -41,7 +43,7 @@ class PalmBusAlertEvent(CoordinatorEntity[PalmBusCoordinator], EventEntity):
         self._attr_device_info = _device_info(coordinator)
         data = coordinator.data
         # Les perturbations déjà en cours au démarrage ne déclenchent rien.
-        self._seen: set[tuple[str | None, str]] = (
+        self._seen: set[tuple[tuple[str, ...], str]] = (
             {_key(a) for a in data.alerts} if data else set()
         )
 
@@ -57,6 +59,9 @@ class PalmBusAlertEvent(CoordinatorEntity[PalmBusCoordinator], EventEntity):
                     EVENT_NEW_ALERT,
                     {
                         "ligne": alert.line,
+                        "lignes": list(alert.lines)
+                        if alert.lines
+                        else ([alert.line] if alert.line else []),
                         "titre": alert.header,
                         "description": alert.description,
                     },

@@ -1,4 +1,5 @@
 """Positions des bus Palm Bus en temps réel (flux GTFS-RT « vehicle positions »)."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,11 +7,12 @@ from datetime import datetime, UTC
 import logging
 import time
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
+    CONF_AVAILABLE_LINES,
     DOMAIN,
     GTFS_RT_VEHICLE_POSITIONS_URL,
     VEHICLE_PURGE_AFTER,
@@ -68,6 +70,7 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
             config_entry=config_entry,
         )
         self.static_data = static_data
+        self._last_static_fetched_at = static_data.fetched_at
         self.line_filter = set(line_filter) if line_filter else None
         self._vehicles: dict[str, Vehicle] = {}
 
@@ -75,7 +78,23 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
         try:
             self.static_data = await async_get_static_data(self.hass)
         except Exception:  # pylint: disable=broad-except
-            _LOGGER.debug("GTFS statique non rafraîchi, données en mémoire utilisées", exc_info=True)
+            _LOGGER.debug(
+                "GTFS statique non rafraîchi, données en mémoire utilisées", exc_info=True
+            )
+
+        if self.static_data.fetched_at != self._last_static_fetched_at:
+            self._last_static_fetched_at = self.static_data.fetched_at
+            entry = self.config_entry
+            if entry is not None and entry.state is ConfigEntryState.LOADED:
+                routes = self.static_data.all_routes()
+                if routes:
+                    new_lines = [
+                        {"route_id": r.route_id, "short_name": r.short_name} for r in routes
+                    ]
+                    if new_lines != entry.data.get(CONF_AVAILABLE_LINES):
+                        self.hass.config_entries.async_update_entry(
+                            entry, data={**entry.data, CONF_AVAILABLE_LINES: new_lines}
+                        )
 
         try:
             feed = await async_get_feed(self.hass, GTFS_RT_VEHICLE_POSITIONS_URL)
@@ -122,9 +141,7 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
         bearing = position.bearing if position.HasField("bearing") else None
         status = _STATUS_LABELS.get(pos.current_status) if pos.HasField("current_status") else None
         stop_name = self.static_data.stop_name(pos.stop_id) if pos.stop_id else None
-        reported = (
-            datetime.fromtimestamp(pos.timestamp, tz=UTC) if pos.timestamp else None
-        )
+        reported = datetime.fromtimestamp(pos.timestamp, tz=UTC) if pos.timestamp else None
 
         return Vehicle(
             vehicle_id=vehicle_id,
