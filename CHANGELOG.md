@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 1.10.0
+
+- **Carte des bus refaite** : plan interactif Leaflet embarqué (fonctionne sans accès à un CDN).
+- **Nouveaux capteurs** : retard du prochain bus, flux temps réel, perturbation en cours.
+- **Bouton « Actualiser les données GTFS »**.
+- L'action des prochains passages accepte un **temps de marche** et peut ne garder que les **bus atteignables**.
+- **Réparations** : alerte si l'arrêt configuré disparaît des horaires ou si une entité suivie n'existe plus.
+- Choix du bon quai et de la bonne direction quand plusieurs arrêts correspondent à la recherche.
+- Les bus qui quittent le flux passent indisponibles après 5 minutes puis sont retirés après 1 heure.
+- Icônes pour toutes les entités, textes français et anglais complets.
+
 ## 1.9.0
 
 - **Reconfigurer** : changez d'arrêt, ou de personne suivie pour « Arrêts autour de moi », sans supprimer l'intégration. Les entités et les automatisations sont conservées ; le temps de marche est à régler pour le nouvel arrêt.
