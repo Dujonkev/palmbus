@@ -435,3 +435,18 @@ async def test_repair_issue_for_missing_stop(hass: HomeAssistant, mock_feeds, fr
     await _setup(hass, entry)
     issue_reg = ir.async_get(hass)
     assert issue_reg.async_get_issue(DOMAIN, f"stop_removed_{entry.entry_id}") is not None
+
+
+async def test_time_to_leave_matches_leave_in(hass: HomeAssistant, mock_feeds, freezer) -> None:
+    """Bus dans 8 min : 7 min de marche → c'est l'heure ; 5 min → pas encore."""
+    freezer.move_to(NOW)
+    entry = _stop_entry({"line_filter": None, "max_departures": 5, "walk_minutes": 7})
+    await _setup(hass, entry)
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{entry.entry_id}_time_to_leave"
+    )
+    assert hass.states.get(entity_id).state == "on"
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "walk_minutes": 5})
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "off"

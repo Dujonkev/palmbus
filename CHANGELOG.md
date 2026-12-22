@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.11.0
+
+- **Nouvelle carte `custom:palmbus-horaires-card`** : panneau des prochains passages façon arrêt de bus, avec couleur des lignes, temps réel, retard et perturbations.
+- **Nouveau capteur « C'est le moment de partir »** : passe à oui quand il faut partir pour attraper le prochain bus, selon ton temps de marche.
+
 ## 1.10.0
 
 - **Carte des bus refaite** : plan interactif Leaflet embarqué (fonctionne sans accès à un CDN).

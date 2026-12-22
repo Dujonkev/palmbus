@@ -271,6 +271,17 @@ class PalmBusNextBusDelaySensor(_PalmBusSensor):
         }
 
 
+def reachable_departure(coordinator: PalmBusCoordinator, walk: int) -> Departure | None:
+    """Premier bus qu'on peut encore attraper en tenant compte du temps de marche."""
+    data = coordinator.data
+    if not data:
+        return None
+    for dep in data.all_departures:
+        if _minutes_until(dep.estimated) >= walk:
+            return dep
+    return None
+
+
 class PalmBusLeaveInSensor(_PalmBusSensor):
     """Minutes avant de devoir partir pour attraper le prochain bus atteignable.
 
@@ -290,13 +301,7 @@ class PalmBusLeaveInSensor(_PalmBusSensor):
 
     @property
     def _target(self) -> Departure | None:
-        data = self.coordinator.data
-        if not data:
-            return None
-        for dep in data.all_departures:
-            if _minutes_until(dep.estimated) >= self._walk:
-                return dep
-        return None
+        return reachable_departure(self.coordinator, self._walk)
 
     @property
     def native_value(self) -> int | None:

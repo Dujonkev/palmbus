@@ -41,6 +41,12 @@
         "state": {
           "on": "mdi:alert-outline"
         }
+      },
+      "time_to_leave": {
+        "default": "mdi:walk",
+        "state": {
+          "on": "mdi:run-fast"
+        }
       }
     },
     "button": {
