@@ -166,12 +166,12 @@ async def test_vehicles_are_purged(hass: HomeAssistant, aioclient_mock, freezer)
     aioclient_mock.get(GTFS_RT_VEHICLE_POSITIONS_URL, content=vehicle_feed({"id": "457"}))
     freezer.tick(timedelta(minutes=6))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get(entity_512).state == "unavailable"
 
     freezer.tick(timedelta(hours=1))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert registry.async_get_entity_id("device_tracker", DOMAIN, uid_512) is None
     assert registry.async_get_entity_id("device_tracker", DOMAIN, f"{entry.entry_id}_vehicle_457")
 
@@ -307,7 +307,7 @@ async def test_new_alert_event(hass: HomeAssistant, mock_feeds, freezer) -> None
     mock_feeds.get(STATIC_GTFS_URL, content=build_gtfs_zip())
     freezer.tick(timedelta(seconds=40))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     state = hass.states.get(event_id)
     assert state.state != "unknown"
