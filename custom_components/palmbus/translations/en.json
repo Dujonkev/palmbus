@@ -123,6 +123,9 @@
       },
       "disruption_active": {
         "name": "Disruption active"
+      },
+      "time_to_leave": {
+        "name": "Time to leave"
       }
     },
     "button": {

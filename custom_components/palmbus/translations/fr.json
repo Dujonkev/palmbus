@@ -123,6 +123,9 @@
       },
       "disruption_active": {
         "name": "Perturbation en cours"
+      },
+      "time_to_leave": {
+        "name": "C'est le moment de partir"
       }
     },
     "button": {

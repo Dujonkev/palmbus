@@ -95,6 +95,7 @@ Chaque arrêt crée :
 | `sensor.<arret>_retard_du_prochain_bus` | Retard en minutes du prochain bus (`unknown` si inconnu / théorique) |
 | `sensor.<arret>_prochain_passage_ligne_<n>` | Prochain passage d'une ligne donnée (un capteur par ligne suivie) |
 | `sensor.<arret>_partir_dans` | Minutes avant de partir pour attraper le prochain bus atteignable |
+| `binary_sensor.<arret>_c_est_le_moment_de_partir` | Actif (`on`) quand il reste 2 minutes ou moins avant de devoir partir |
 | `sensor.<arret>_dernier_bus` | Dernier bus de la soirée (horaire théorique, bus de nuit compris) |
 | `sensor.<arret>_perturbations` | Nombre de perturbations actives sur les lignes de l'arrêt |
 | `binary_sensor.<arret>_perturbation_en_cours` | Actif (`on`) dès qu'une perturbation touche l'arrêt ou ses lignes |
@@ -214,6 +215,20 @@ geojson_layers:
     stroke_width: 4
 ```
 </details>
+
+## 🃏 Carte dédiée (`custom:palmbus-horaires-card`)
+
+<p align="center"><img src="docs/carte.png" alt="Carte Palm Bus, thèmes clair et sombre" width="720"></p>
+
+Panneau des prochains passages : couleur des lignes, temps réel, retard, perturbations et rappel **« Pars maintenant »** selon ton temps de marche. Option `max` pour le nombre de bus affichés.
+
+La carte est fournie et chargée automatiquement par l'intégration. Tableau de bord → **Modifier** → **+ Ajouter une carte** → cherche « Palm Bus », ou en YAML :
+
+```yaml
+type: custom:palmbus-horaires-card
+```
+
+Elle retrouve les entités toute seule. Avec plusieurs appareils, choisis le bon dans l'éditeur de la carte.
 
 ## 🎨 Carte « Prochains bus » prête à l'emploi
 

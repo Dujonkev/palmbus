@@ -47,6 +47,7 @@ _LOGGER = logging.getLogger(__name__)
 
 CARD_URL_BASE = f"/{DOMAIN}_static"
 CARD_FILENAME = "palmbus-carte.js"
+BOARD_FILENAME = "palmbus-horaires-card.js"
 _REGISTERED_KEY = "frontend_registered"
 _MAX_STOP_POPUP_DEPARTURES = 6
 
@@ -251,4 +252,5 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
 
     from homeassistant.components.frontend import add_extra_js_url
 
-    add_extra_js_url(hass, f"{CARD_URL_BASE}/{CARD_FILENAME}?v={version}")
+    for filename in (CARD_FILENAME, BOARD_FILENAME):
+        add_extra_js_url(hass, f"{CARD_URL_BASE}/{filename}?v={version}")
