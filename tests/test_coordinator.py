@@ -106,6 +106,26 @@ async def test_late_bus_still_expected(coordinator: PalmBusCoordinator, trip_fee
     assert _summary(deps)[0] == ("T1", "07:25", True, 20)
 
 
+async def test_bus_waiting_at_terminus_keeps_schedule(
+    coordinator: PalmBusCoordinator, trip_feed
+) -> None:
+    """Bus à quai annoncé « maintenant » pour plusieurs départs : horaires théoriques."""
+    now = "2026-11-25T07:00:00+00:00"
+    feed = _parse(
+        trip_feed(
+            {"trip_id": "T1", "updates": [{"stop_id": "S1", "seq": 2, "time": now}]},
+            {"trip_id": "T2", "updates": [{"stop_id": "S1", "seq": 2, "time": now}]},
+            {"trip_id": "T3", "updates": [{"stop_id": "S0", "seq": 1, "delay": -3600}]},
+        )
+    )
+    deps = coordinator._build_departures(feed, coordinator.static_data.cached_stop_times("S1"))
+    assert _summary(deps)[:3] == [
+        ("T1", "07:00", True, -5),  # avance crédible, conservée
+        ("T2", "07:30", False, None),
+        ("T3", "08:00", False, None),
+    ]
+
+
 async def test_realtime_trip_unknown_in_static(coordinator: PalmBusCoordinator, trip_feed) -> None:
     feed = _parse(
         trip_feed(

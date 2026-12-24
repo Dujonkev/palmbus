@@ -22,6 +22,7 @@ from .const import (
     GTFS_RT_TRIP_UPDATES_URL,
     GTFS_RT_VEHICLE_POSITIONS_URL,
     LATE_BUS_WINDOW,
+    MAX_PLAUSIBLE_EARLINESS,
     MAX_KEPT_DEPARTURES,
     SCHEDULE_HORIZON,
     TIMEZONE,
@@ -504,6 +505,21 @@ def build_stop_departures(
                 )
                 continue
             estimated = scheduled + timedelta(seconds=delay)
+        if scheduled - estimated > MAX_PLAUSIBLE_EARLINESS:
+            # Bus déjà à quai au terminus : le flux annonce « maintenant » pour
+            # ses prochains départs. Un bus ne part pas si tôt : horaire théorique.
+            departures.append(
+                _make_departure(
+                    static_data,
+                    trip_id,
+                    route_id,
+                    scheduled=scheduled,
+                    estimated=scheduled,
+                    realtime=False,
+                    delay_minutes=None,
+                )
+            )
+            continue
         if estimated < past_cutoff:
             continue
         departures.append(

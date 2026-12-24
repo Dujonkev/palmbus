@@ -69,6 +69,8 @@ DEPARTURE_PAST_TOLERANCE = timedelta(minutes=2)
 # quand (un bus parti en retard peut encore être attendu).
 SCHEDULE_HORIZON = timedelta(hours=24)
 LATE_BUS_WINDOW = timedelta(hours=2)
+# Avance maximale crédible : au-delà, l'heure temps réel est ignorée.
+MAX_PLAUSIBLE_EARLINESS = timedelta(minutes=10)
 # Nombre de passages conservés en mémoire (alimente les capteurs par ligne).
 MAX_KEPT_DEPARTURES = 60
 
