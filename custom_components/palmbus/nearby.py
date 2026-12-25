@@ -29,6 +29,7 @@ from .coordinator import (
     _vehicles_from_positions,
     _vehicles_from_trip_updates,
 )
+from .feeds import error_text
 from .gtfs_static import GtfsStaticData, async_get_static_data
 from .repairs import async_clear_missing_tracked_entity, async_report_missing_tracked_entity
 
@@ -167,7 +168,9 @@ class PalmBusNearbyCoordinator(PalmBusCoordinator):
         try:
             trip_feed = await self._async_fetch_feed(GTFS_RT_TRIP_UPDATES_URL)
         except Exception as err:  # pylint: disable=broad-except
-            _LOGGER.debug("Flux temps réel indisponible, horaires théoriques seuls : %s", err)
+            _LOGGER.debug(
+                "Flux temps réel indisponible, horaires théoriques seuls : %s", error_text(err)
+            )
 
         vehicles: dict[str, VehicleRef] = {}
         if trip_feed is not None:
@@ -199,7 +202,7 @@ class PalmBusNearbyCoordinator(PalmBusCoordinator):
                         if kept is None or (kept.stop_distance or 0) > stop.distance:
                             by_trip[trip_key] = dep
         except Exception as err:  # pylint: disable=broad-except
-            raise UpdateFailed(f"Horaires Palm Bus indisponibles : {err}") from err
+            raise UpdateFailed(f"Horaires Palm Bus indisponibles : {error_text(err)}") from err
 
         departures = sorted(by_trip.values(), key=lambda d: d.estimated)
 

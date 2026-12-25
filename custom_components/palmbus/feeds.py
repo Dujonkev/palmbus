@@ -32,6 +32,11 @@ class _FeedCache:
     locks: dict[str, asyncio.Lock] = field(default_factory=dict)
 
 
+def error_text(err: Exception) -> str:
+    """Raison lisible d'une erreur : un délai dépassé n'a pas de message."""
+    return str(err) or type(err).__name__
+
+
 def _parse_feed(content: bytes) -> gtfs_realtime_pb2.FeedMessage:
     """Analyse un message protobuf GTFS-RT (exécuté hors boucle asyncio)."""
     feed = gtfs_realtime_pb2.FeedMessage()
