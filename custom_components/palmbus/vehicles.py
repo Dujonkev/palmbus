@@ -16,9 +16,10 @@ from .const import (
     DOMAIN,
     GTFS_RT_VEHICLE_POSITIONS_URL,
     VEHICLE_PURGE_AFTER,
+    VEHICLE_STALE_AFTER,
     VEHICLES_SCAN_INTERVAL,
 )
-from .feeds import async_get_feed
+from .feeds import async_get_feed, error_text
 from .gtfs_static import GtfsStaticData, async_get_static_data
 
 _LOGGER = logging.getLogger(__name__)
@@ -99,7 +100,14 @@ class PalmBusVehiclesCoordinator(DataUpdateCoordinator[dict[str, Vehicle]]):
         try:
             feed = await async_get_feed(self.hass, GTFS_RT_VEHICLE_POSITIONS_URL)
         except Exception as err:  # pylint: disable=broad-except
-            raise UpdateFailed(f"Positions des bus Palm Bus indisponibles : {err}") from err
+            reason = error_text(err)
+            # Coupure passagère : les bus restent sur la carte avec leur dernière position ;
+            # chaque entité devient indisponible seule après VEHICLE_STALE_AFTER.
+            limit = time.monotonic() - VEHICLE_STALE_AFTER.total_seconds()
+            if any(vehicle.received > limit for vehicle in self._vehicles.values()):
+                _LOGGER.debug("Positions des bus non rafraîchies : %s", reason)
+                return dict(self._vehicles)
+            raise UpdateFailed(f"Positions des bus Palm Bus indisponibles : {reason}") from err
 
         now = time.monotonic()
         for entity in feed.entity:

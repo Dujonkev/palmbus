@@ -1,5 +1,10 @@
 # Journal des versions
 
+## 1.11.2
+
+- **Correction** : une coupure passagère du flux temps réel ne fait plus disparaître tous les bus de la carte. Chaque bus garde sa dernière position, puis devient indisponible après 5 minutes sans nouvelles.
+- Les erreurs de délai dépassé ont maintenant un message lisible dans les journaux (il était vide).
+
 ## 1.11.1
 
 - **Correction** : au terminus, un bus déjà à quai n'est plus annoncé « maintenant » pour ses départs suivants (avances de 39 ou 122 minutes). Au-delà de 10 minutes d'avance, l'horaire théorique est affiché.

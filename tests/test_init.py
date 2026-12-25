@@ -176,6 +176,41 @@ async def test_vehicles_are_purged(hass: HomeAssistant, aioclient_mock, freezer)
     assert registry.async_get_entity_id("device_tracker", DOMAIN, f"{entry.entry_id}_vehicle_457")
 
 
+async def test_vehicles_survive_a_short_outage(
+    hass: HomeAssistant, aioclient_mock, freezer
+) -> None:
+    """Un flux qui coupe un instant ne vide pas la carte ; une vraie panne, si."""
+    freezer.move_to(NOW)
+    aioclient_mock.get(STATIC_GTFS_URL, content=build_gtfs_zip())
+    aioclient_mock.get(GTFS_RT_VEHICLE_POSITIONS_URL, content=vehicle_feed({"id": "457"}))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Bus en temps réel",
+        unique_id="palmbus_vehicles",
+        data={"mode": "vehicles", "available_lines": LINES},
+        options={"line_filter": None},
+    )
+    await _setup(hass, entry)
+    bus = er.async_get(hass).async_get_entity_id(
+        "device_tracker", DOMAIN, f"{entry.entry_id}_vehicle_457"
+    )
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(STATIC_GTFS_URL, content=build_gtfs_zip())
+    aioclient_mock.get(GTFS_RT_VEHICLE_POSITIONS_URL, exc=TimeoutError())
+
+    freezer.tick(timedelta(seconds=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(bus).state != "unavailable"
+    assert hass.states.get(bus).attributes["vehicule"] == "457"
+
+    freezer.tick(timedelta(minutes=6))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(bus).state == "unavailable"
+    assert "TimeoutError" in str(entry.runtime_data.last_exception)
+
+
 async def test_network_api_and_card(hass: HomeAssistant, mock_feeds, hass_client) -> None:
     """L'API du plan du réseau répond et la carte est servie par l'intégration."""
     # Pas d'horloge figée ici : le jeton d'accès du client de test serait « du futur ».

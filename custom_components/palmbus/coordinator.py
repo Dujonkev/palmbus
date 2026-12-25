@@ -27,7 +27,7 @@ from .const import (
     SCHEDULE_HORIZON,
     TIMEZONE,
 )
-from .feeds import async_get_feed
+from .feeds import async_get_feed, error_text
 from .gtfs_static import (
     GtfsStaticData,
     StopTime,
@@ -182,10 +182,11 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
         except Exception as err:  # pylint: disable=broad-except
             if not stop_times:
                 raise UpdateFailed(
-                    f"Impossible de récupérer le flux temps réel Palm Bus : {err}"
+                    f"Impossible de récupérer le flux temps réel Palm Bus : {error_text(err)}"
                 ) from err
             _LOGGER.debug(
-                "Flux temps réel Palm Bus indisponible, horaires théoriques seuls : %s", err
+                "Flux temps réel Palm Bus indisponible, horaires théoriques seuls : %s",
+                error_text(err),
             )
 
         # Numéro et position du bus affecté à chaque course (facultatif).
@@ -201,7 +202,9 @@ class PalmBusCoordinator(DataUpdateCoordinator[PalmBusData]):
         try:
             all_departures = self._build_departures(trip_feed, stop_times, vehicles)
         except Exception as err:  # pylint: disable=broad-except
-            raise UpdateFailed(f"Réponse GTFS-RT Palm Bus invalide ou inattendue : {err}") from err
+            raise UpdateFailed(
+                f"Réponse GTFS-RT Palm Bus invalide ou inattendue : {error_text(err)}"
+            ) from err
 
         served_routes = {r.route_id for r in self.static_data.routes_for_stop_id(self.stop_id)}
         served_routes.update(d.route_id for d in all_departures if d.route_id)
